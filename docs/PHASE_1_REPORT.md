@@ -73,7 +73,9 @@ The local repository was initialized on `main` after GitHub returned no refs. Th
 
 The local implementation is recorded in 9f2fbde (game and project setup) and 3c3b115 (camera, touch dead zone, and boundary regression coverage). The report is a separate documentation commit.
 
-The owner confirmed public distribution permission for the optimized model and authorized the GitHub push and the Cloudflare release. The local Wrangler dry run parsed the Worker configuration and read the built assets. The README records the build and deployment commands.
+The owner confirmed public distribution permission for the optimized model. Commit 44767c0 added the byte-identical GLB at its documented path. The published build includes commit 52f8ac7, which caches the canonical homepage to support offline reloads on Cloudflare Workers.
+
+The nyet Worker was deployed and verified on 3 December 2026. The active release is version 6ae0d94c-17cd-4d6b-8d43-1178f4c82519. Production HTTP checks verified the homepage, exact JavaScript bundle and service worker, PWA manifest, and exact SHA-256 of the published GLB. A fresh WebKit session rendered the supplied monkey, collected a banana and restored the same progress after reloading with the network disabled. [Live game](https://nyet.nagakeciks.workers.dev)
 
 ## Limits and Phase 2
 
