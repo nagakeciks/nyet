@@ -72,11 +72,12 @@ const frond=new T.BufferGeometry();
   frond.setIndex(indices);
   frond.computeVertexNormals();
 }
-const leavesMaterial=new T.MeshStandardMaterial({vertexColors:false,roughness:.83,side:T.DoubleSide});
+export const leavesMaterial=new T.MeshStandardMaterial({vertexColors:false,roughness:.83,side:T.DoubleSide});
 export function palmFronds(color:number) {
   const top=new T.Group();
   for(let i=0;i<8;i++) {
     const leaf=new T.Mesh(frond,leavesMaterial.clone());
+    leaf.material.onBeforeCompile=leavesMaterial.onBeforeCompile;
     leaf.material.color.set(i%3===0?0x8ab958:color);
     leaf.rotation.y=i*Math.PI/4;
     leaf.scale.setScalar(i%3===0?.82:1);

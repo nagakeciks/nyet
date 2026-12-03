@@ -69,7 +69,7 @@ export class UI {
     });
     root.addEventListener('input',event=>{
       const field=event.target as HTMLInputElement;
-      if(field.dataset.setting==='opacity') this.change('opacity',field.value);
+      if(field.dataset.setting==='opacity'||field.dataset.setting==='deadZone') this.change(field.dataset.setting,field.value);
     });
     this.render();
   }
@@ -166,6 +166,7 @@ export class UI {
       this.options('controls','controls',[['joystick','joystick'],['buttons','buttons']])+
       this.options('size','size',[['small','small'],['medium','medium'],['large','large']])+
       '<label class="setting"><span>'+this.t('opacity')+'</span><input type="range" min=".4" max="1" step=".03" value="'+this.current().opacity+'" data-setting="opacity"></label>'+
+      '<label class="setting"><span>'+this.t('deadZone')+'</span><input type="range" min=".04" max=".35" step=".01" value="'+this.current().deadZone+'" data-setting="deadZone"></label>'+
       this.toggle('leftHanded','left')+
       this.options('quality','quality',[['auto','auto'],['low','low'],['medium','medium'],['high','high']])+
       this.options('language','language',[['en','English'],['ms','Bahasa Melayu']],false)+'</div>'+

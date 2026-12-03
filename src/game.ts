@@ -55,11 +55,18 @@ export class Game {
     this.ui=new UI(root,()=>this.settings,a=>this.command(a),(key,value)=>this.change(key,value));
     this.audio=new Audio(()=>this.settings,()=>this.state==='menu'||this.state==='game'||this.state==='victory');
     this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.state==='game',a=>this.command(a));
+    this.input.deadZone=this.settings.deadZone;
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden){this.persist();this.audio.suspend();}
       else {this.frameStamp=0; if(this.state==='game'||this.state==='menu') this.audio.resume();}
     });
-    window.addEventListener('pagehide',()=>this.persist());
+    window.addEventListener('pagehide',event=>{
+      this.persist();
+      if(!event.persisted) {
+        cancelAnimationFrame(this.loop);
+        this.view?.dispose();
+      }
+    });
     this.ui.canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault(); this.persist(); this.fail('contextError');
     });
@@ -89,6 +96,10 @@ export class Game {
       this.view.setQuality(this.settings.quality);
       this.world.language(this.settings.language);
       this.player.setPosition(spawn);
+      const floor=ground(spawn);
+      this.character.update(this.player,floor,0,0,true,false);
+      this.world.update(0,spawn,this.adventure.ids,false,this.view.low);
+      this.view.frame(this.player.position,floor,0,true);
       this.ui.loading(1);
       this.show('menu');
       this.loop=requestAnimationFrame(this.frame);
@@ -184,6 +195,7 @@ export class Game {
     switch(key) {
       case 'music': case 'effects': case 'leftHanded': this.settings[key]=value==='true'; break;
       case 'opacity': this.settings.opacity=Number(value)||defaults.opacity; break;
+      case 'deadZone': this.settings.deadZone=Number(value)||defaults.deadZone; this.input.deadZone=this.settings.deadZone; break;
       case 'language': this.settings.language=value==='ms'?'ms':'en'; break;
       case 'controls': this.settings.controls=value==='buttons'?'buttons':'joystick'; break;
       case 'size': this.settings.size=value==='small'||value==='large'?value:'medium'; break;

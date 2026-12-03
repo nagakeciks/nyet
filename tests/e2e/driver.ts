@@ -106,11 +106,23 @@ function courseFor(route:Point[],targets:Point[]) {
 const map=makeCollision();
 const nav=new Navigation(p=>map.valid(p));
 const roomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(0,.55),point(0,-.55)].every(n=>map.valid(point(p.x+n.x,p.z+n.z))));
-async function cross(page:Page,controls:Drive,target:Point) {
+export async function cross(page:Page,controls:Drive,target:Point) {
   const position=(await snapshot(page)).position;
   const plan=roomy.path(position,[target])??nav.path(position,[target]);
   if(!plan) throw new Error('Missing route to '+JSON.stringify(target));
   for (const p of plan.points) await drive(page,controls,p);
+}
+
+function connect(route:Point[],target:Point) {
+  let best=route[0];
+  for(let i=1;i<route.length;i++) {
+    const a=route[i-1],b=route[i];
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const t=Math.max(0,Math.min(1,((target.x-a.x)*dx+(target.z-a.z)*dz)/(dx*dx+dz*dz)));
+    const p=point(a.x+t*dx,a.z+t*dz);
+    if(distance(p,target)<distance(best,target)) best=p;
+  }
+  return point(best.x,best.z);
 }
 
 export async function finish(page:Page,controls:Drive,capture?:(label:string)=>Promise<void>) {
@@ -121,33 +133,40 @@ export async function finish(page:Page,controls:Drive,capture?:(label:string)=>P
   for(const zone of zones) {
     const main=bananas.filter(b=>b.zone===zone.id&&!b.bonus);
     const bonus=bananas.filter(b=>b.zone===zone.id&&b.bonus);
-    await cross(page,controls,zone.path[0]);
-    for (const p of courseFor(zone.path,main)) {
+    const entrance=connect(zone.path,zone.detour[0]);
+    const exit=connect(zone.path,zone.detour[zone.detour.length-1]);
+    const itinerary=courseFor(zone.path,[...main,entrance,exit]);
+    const start=itinerary.indexOf(entrance);
+    const end=itinerary.lastIndexOf(exit);
+    expect(end).toBeGreaterThan(start);
+    const detour=async()=>{
+      for(const p of courseFor(zone.detour,bonus)) {
+        await drive(page,controls,p);
+        if(capture && zone.id==='garden' && p.x===-49) await capture('waterfall-pond-boundary');
+      }
+      await drive(page,controls,exit);
+    };
+    for(const [i,p] of itinerary.entries()) {
       await drive(page,controls,p);
-      const bridgeName=(zone.id==='forest'&&p.x===38)||(zone.id==='garden'&&p.x===-40);
-      if(capture && bridgeName) { await controls.release(); await capture(zone.id+'-bridge'); }
-      if(capture && ((zone.id==='mushroom' && p.x===26)||(zone.id==='forest' && p.x===3)||(zone.id==='village' && p.x===63))) {
-        await controls.release(); await capture(zone.id+'-landmark');
+      if(i===start && zone.id!=='village') {
+        await detour();
+        for(const back of itinerary.slice(start,end).reverse()) await drive(page,controls,back);
+      }
+      if(capture) {
+        if((zone.id==='forest'&&p.x===38)||(zone.id==='garden'&&p.x===-40)) await capture(zone.id+'-bridge');
+        if((zone.id==='mushroom'&&p.x===26)||(zone.id==='forest'&&p.x===3)||(zone.id==='village'&&p.x===63)) await capture(zone.id+'-landmark');
       }
     }
-    await controls.release();
     if(capture) await capture(zone.id);
     if(zone.id==='village') {
-
-      await controls.release();
       const locked=await snapshot(page);
       expect(locked.collected.length).toBeLessThan(60);
       expect(locked.victory).toBe(false);
       await expect(page.locator('#toast')).toContainText(/Find \d+ more bananas/);
       if(capture) await capture('chest');
-
-    }
-    await cross(page,controls,zone.detour[0]);
-    for (const p of courseFor(zone.detour,bonus)) {
-      await drive(page,controls,p);
-      if(capture && zone.id==='garden' && p.x===-49) {
-        await controls.release(); await capture('waterfall-pond-boundary');
-      }
+      for(const back of itinerary.slice(start).reverse()) await drive(page,controls,back);
+      await detour();
+      for(const p of itinerary.slice(end)) await drive(page,controls,p);
     }
   }
   const collected=new Set((await snapshot(page)).collected);

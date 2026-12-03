@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { clay } from './art';
+import { clay, leavesMaterial } from './art';
 import type { Point } from './level';
 import type { Quality } from './persistence';
 
@@ -51,7 +51,7 @@ export class View {
   }
 
   private fadeScenery() {
-    clay.onBeforeCompile=shader=>{
+    const clearSightline:typeof clay.onBeforeCompile=shader=>{
       shader.uniforms.nyetEye={value:this.cutOrigin};
       shader.uniforms.nyetFocus={value:this.cutTarget};
       shader.vertexShader='varying vec3 nyetWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
@@ -66,9 +66,12 @@ export class View {
         vec3 ray=nyetFocus-nyetEye;
         float d=dot(nyetWorld-nyetEye,ray)/max(dot(ray,ray),.001);
         float radial=length(nyetWorld-(nyetEye+ray*d));
-        float radius=mix(.20,1.05,d); float feather=smoothstep(radius*.65,radius,radial);
-        if(d>.28 && d<.925 && nyetWorld.y>1.17 && feather<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)) discard;`);
+        float radius=mix(2.7,1.02,clamp(d,0.0,1.0));
+        float feather=smoothstep(radius-.13,radius,radial);
+        if(d>-.07 && d<.925 && nyetWorld.y>1.45 && feather<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)) discard;`);
     };
+    clay.onBeforeCompile=clearSightline;
+    leavesMaterial.onBeforeCompile=clearSightline;
   }
 
   private resize() {
@@ -112,7 +115,7 @@ export class View {
   get low() { return this.selected==='low'; }
   snap() { this.first=true; }
 
-  frame(p:Point,floor:number,dt:number,menu:boolean) {
+  frame(p:Point & { y:number },floor:number,dt:number,menu:boolean) {
     const portrait=this.size.h>this.size.w;
     this.camera.fov=menu?(portrait?49:46):(portrait?49:43);
     if(menu) {
@@ -128,7 +131,7 @@ export class View {
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.focus);
     this.cutOrigin.copy(this.camera.position);
-    this.cutTarget.set(p.x,floor+1.2,p.z);
+    this.cutTarget.set(p.x,p.y+1.2,p.z);
     this.first=false;
     this.sun.position.set(p.x-8,floor+14,p.z+6);
     this.sun.target.position.set(p.x,floor,p.z);

@@ -7,11 +7,11 @@ export type Quality = 'auto' | 'low' | 'medium' | 'high';
 export interface Settings {
   language: Language; music: boolean; effects: boolean;
   controls: 'joystick' | 'buttons'; size: 'small' | 'medium' | 'large';
-  opacity: number; leftHanded: boolean; quality: Quality;
+  opacity: number; deadZone: number; leftHanded: boolean; quality: Quality;
 }
 export const defaults: Settings = {
   language:'en', music:true, effects:true, controls:'joystick', size:'medium',
-  opacity:.94, leftHanded:false, quality:'auto'
+  opacity:.94, deadZone:.15, leftHanded:false, quality:'auto'
 };
 
 interface StoragePort { getItem(key: string): string|null; setItem(key: string, value: string): void; removeItem(key: string): void }
@@ -62,6 +62,7 @@ export class SaveSystem {
         controls: raw.controls==='buttons'?'buttons':'joystick',
         size: raw.size==='small'||raw.size==='large' ? raw.size : 'medium',
         opacity: typeof raw.opacity==='number' && Number.isFinite(raw.opacity) ? Math.max(.4,Math.min(1,raw.opacity)) : defaults.opacity,
+        deadZone: typeof raw.deadZone==='number' && Number.isFinite(raw.deadZone) ? Math.max(.04,Math.min(.35,raw.deadZone)) : defaults.deadZone,
         leftHanded:raw.leftHanded===true, music:raw.music!==false, effects:raw.effects!==false,
         quality: raw.quality==='low'||raw.quality==='medium'||raw.quality==='high' ? raw.quality : 'auto'
       };
