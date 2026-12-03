@@ -42,4 +42,4 @@ Strict TypeScript, ESLint, 16 unit tests, 18 browser cases, the production build
 
 These were short emulated viewport samples taken while other browser tests ran. The full WebKit keyboard adventure averaged 52.7 FPS and the full Chromium emulated touchscreen adventure averaged 30.4 FPS. Sustained desktop and physical mobile frame rates, native mobile long-press behavior and exact foot slip on hardware remain unverified. Vite reports the existing main-bundle size advisory. The decoder is packaged with the app and the optimized asset is below the Worker upload limit.
 
-The release candidate is staged for GitHub and the nyet Cloudflare Worker after local validation.
+The production build from Git commit 93c78ae was pushed to nagakeciks/nyet and deployed to the nyet Cloudflare Worker under version 3f1ef720-2cd9-47fa-9358-42705a91d1e0. The live GLB SHA-256 is 5195b3a9c847a04434a4e34955e68d7be431292bd9b838479ff27e5c0c9c0843. Live WebKit rendered all three clips, ran with the skeletal animation, played the jump and restored one saved banana offline. [Play NYET](https://nyet.nagakeciks.workers.dev)
