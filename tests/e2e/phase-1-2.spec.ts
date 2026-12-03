@@ -143,6 +143,7 @@ test('voice fails closed and mock local commands use the same movement and jump 
   await open(page);
   await page.getByRole('button',{name:'Settings'}).click();
   await page.locator('[data-setting=voice]').check();
+  await page.locator('[data-setting=voiceEngine]').selectOption('browser');
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await begin(page);
   const mic=page.getByRole('button',{name:'Speak a Command'});

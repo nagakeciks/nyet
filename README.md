@@ -30,7 +30,7 @@ The game uses Three.js, TypeScript, Vite, HTML and CSS. Settings and progress us
 - **Keyboard.** Move with WASD or the arrow keys. Space jumps, Esc pauses or resumes, and R opens restart confirmation.
 - **Touch.** Hold the directional icons on the left and tap the jump icon with a second finger. Settings also offer a joystick, control sizes, opacity and a reversed layout. Both portraits and landscapes use the same adventure.
 - **Tap or click.** Pick reachable ground or a banana to follow a safe route. Manual input cancels navigation. Camera distance and tap-to-move are configurable.
-- **Voice.** Optional tap-to-speak requires an installed on-device language pack and starts disabled. See [Voice control](docs/VOICE_CONTROL.md).
+- **Voice.** Optional tap-to-speak starts disabled. Auto uses an installed on-device browser pack or offers a 57.9 MB multilingual Whisper download for offline English and Bahasa Melayu commands. [Voice setup and commands](docs/VOICE_CONTROL.md)
 - **Hints and saves.** Tap the question mark to find a reachable banana or the chest. Checkpoints, bananas, pauses and completion save progress locally. Continue Adventure restores that progress after closing the game.
 - **Graphics.** Auto adjusts quality from observed frame timing. Low reduces resolution and foliage and uses a contact shadow. Medium and High add directional shadows with progressively larger render and shadow budgets.
 
@@ -62,6 +62,6 @@ npx wrangler deploy --dry-run
 npm run deploy
 ```
 
-Before publishing, verify the Cloudflare account, Worker identity and permission to distribute the model. Then verify the deployed homepage, model URL and offline assets. [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
+Before publishing, verify the Cloudflare account, Worker identity and permission to distribute the model. Then verify the deployed homepage, character model and offline assets. The optional voice runtime is served by the Worker. Version-pinned Whisper weights download from Hugging Face after consent. [Local voice validation](docs/PHASE_1_2_1_REPORT.md) [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
 
 See the [Phase 1 report](docs/PHASE_1_REPORT.md) for validation results, limits and Phase 2 recommendations.

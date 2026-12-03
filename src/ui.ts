@@ -2,6 +2,14 @@ import type { ZoneId } from './level';
 import { message } from './locale';
 import type { TextKey } from './locale';
 import type { Settings } from './persistence';
+import type { VoiceState } from './voice/manager';
+import type { VoiceProblem } from './voice/provider';
+import { packBytes } from './voice/assets';
+
+export const voiceProblems:Record<VoiceProblem,TextKey>={
+  unavailable:'voiceUnavailable',unsupported:'voiceUnsupported',denied:'voiceDenied',silence:'voiceSilence',download:'voiceDownloadError',
+  storage:'voiceStorage',initialize:'voiceInitializeError',missing:'voicePackOffer',timeout:'voiceTimeout',error:'voiceError'
+};
 
 export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'error';
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -24,6 +32,7 @@ export class UI {
   private totals={all:0,zone:0,max:10};
   private tutorial?:TextKey;
   private offline=false;
+  private voice:VoiceState={phase:'idle',loaded:0,installed:false,browserPack:false};
 
   constructor(private root:HTMLElement,private current:()=>Settings,
     private action:(command:string)=>void,private change:(setting:keyof Settings,value:string)=>void) {
@@ -46,6 +55,7 @@ export class UI {
         </div>
       </section>
       <div id="tutorial"></div><div id="toast" role="status"></div>
+      <section id="voice-setup" hidden></section>
       <div id="controls" aria-label="Touch controls">
         <div id="movement">
           <div id="joystick" aria-label="Joystick"><div id="stick-axis"></div><div id="knob"></div></div>
@@ -125,10 +135,76 @@ export class UI {
     if(this.root.dataset.autoMoving!==value) this.root.dataset.autoMoving=value;
   }
 
+  voiceState(state:VoiceState) {
+    const redraw=this.voice.phase!==state.phase||this.voice.problem!==state.problem||
+      this.voice.installed!==state.installed||this.voice.browserPack!==state.browserPack||
+      this.voice.retryDownload!==state.retryDownload;
+    this.voice=state;
+    if(redraw) this.drawVoice();
+    else if(state.phase==='downloading'){
+      for(const progress of this.root.querySelectorAll<HTMLProgressElement>('progress[data-voice-progress]')) progress.value=state.loaded;
+      for(const text of this.root.querySelectorAll('[data-voice-loaded]')) text.textContent=this.voiceProgress();
+    }
+  }
+
+  private voiceProgress() {
+    return this.t('voiceProgress',{done:this.megabytes(this.voice.loaded),size:this.megabytes(packBytes)});
+  }
+
+  private megabytes(bytes:number) {
+    return new Intl.NumberFormat(this.current().language,{minimumFractionDigits:1,maximumFractionDigits:1}).format(bytes/1e6);
+  }
+
+  private drawVoice() {
+    const panel=el('voice-setup');
+    const state=this.voice;
+    const visible=this.screen==='game'&&this.current().voice&&
+      (['offer','downloading','initializing'].includes(state.phase)||
+        (state.phase==='problem'&&(state.browserPack||state.retryDownload)));
+    panel.hidden=!visible;
+    panel.innerHTML=visible?this.voiceControls(false):'';
+    const settings=document.getElementById('voice-model-settings');
+    if(settings) settings.innerHTML=this.voiceControls(true);
+  }
+
+  private voiceControls(inSettings:boolean) {
+    const state=this.voice;
+    const enabled=this.current().voice;
+    const wantsAI=this.current().voiceEngine!=='browser';
+    const control=(action:string,key:TextKey,kind='secondary')=>this.button(action,key,kind);
+    const actions:string[]=[];
+    let message='';
+    let progress='';
+    if(!enabled) message=this.t('voiceOff');
+    else if(state.phase==='downloading'){
+      message='<span data-voice-loaded>'+this.voiceProgress()+'</span>';
+      progress='<progress data-voice-progress max="'+packBytes+'" value="'+state.loaded+'" aria-label="'+this.t('voiceDownload')+'"></progress>';
+      actions.push(control('voiceCancel','voiceCancel'));
+    } else if(state.phase==='initializing'){
+      message=this.t('voiceInitialize');
+      actions.push(control('voiceCancel','voiceDismiss'));
+    } else {
+      if(state.phase==='problem'&&state.problem) message=this.t(voiceProblems[state.problem]);
+      else if(state.installed||state.phase==='ready') message=this.t('voiceReady');
+      else if(wantsAI) message=state.whisperUnavailable?this.t('voiceUnsupported'):
+        this.t('voicePackOffer',{size:this.megabytes(packBytes)});
+      if(wantsAI&&!state.whisperUnavailable&&!state.installed) {
+        actions.push(control('voiceDownload',state.retryDownload?'voiceRetry':'voiceDownload','primary'));
+      }
+      if(state.browserPack) actions.push(control('voiceBrowserPack','voiceBrowserPack'));
+      if(!inSettings) actions.push(control('voiceCancel','voiceDismiss'));
+    }
+    if(inSettings&&state.installed&&state.phase!=='downloading'&&state.phase!=='initializing'){
+      actions.push(control('voiceRemove','voiceRemove'));
+    }
+    const live=state.phase==='downloading'?'':' role="status"';
+    return (message?'<p'+live+'>'+message+'</p>':'')+progress+(actions.length?'<div class="voice-actions">'+actions.join('')+'</div>':'');
+  }
+
   settingsChanged(rebuild:boolean) {
     this.applySettings();
     this.updateLabels();
-    if(rebuild) this.render();
+    if(rebuild) this.render(); else this.drawVoice();
   }
 
   private applySettings() {
@@ -188,7 +264,9 @@ export class UI {
       this.options('camera','camera',[['close','close'],['normal','normal'],['wide','wide']])+
       this.toggle('voice','voice')+
       this.options('speechLanguage','speechLanguage',[['ms-MY','Bahasa Melayu'],['en-US','English']],false)+
+      this.options('voiceEngine','voiceEngine',[['auto','auto'],['browser','voiceBrowser'],['whisper','voiceWhisper']])+
       '<p class="setting-note">'+this.t('voicePrivacy')+'</p>'+
+      '<section id="voice-model-settings" class="voice-settings"></section>'+
       this.options('quality','quality',[['auto','auto'],['low','low'],['medium','medium'],['high','high']])+
       this.options('language','language',[['en','English'],['ms','Bahasa Melayu']],false)+'</div>'+
       '<div class="modal-actions">'+(document.fullscreenEnabled?this.button('fullscreen','fullscreen','secondary'):'')+this.button('back','back','primary')+'</div>';
@@ -225,5 +303,6 @@ export class UI {
       case 'game': panel.replaceChildren(); break;
     }
     this.updateLabels();
+    this.drawVoice();
   }
 }

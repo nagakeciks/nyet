@@ -1,6 +1,7 @@
 import { bananaIds, bananas, distance, spawn, totalBananas, zones } from './level';
 import type { Point, ZoneId } from './level';
 import { motion } from './physics';
+import type { VoiceEngine } from './voice/provider';
 
 export type Language = 'en' | 'ms';
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
@@ -9,12 +10,12 @@ export interface Settings {
   language: Language; music: boolean; effects: boolean;
   controls: 'joystick' | 'buttons'; size: 'small' | 'medium' | 'large';
   opacity: number; deadZone: number; leftHanded: boolean; quality: Quality;
-  tapMove: boolean; camera: CameraDistance; voice: boolean; speechLanguage: 'en-US' | 'ms-MY';
+  tapMove: boolean; camera: CameraDistance; voice: boolean; speechLanguage: 'en-US' | 'ms-MY'; voiceEngine: VoiceEngine;
 }
 export const defaults: Settings = {
   language:'en', music:true, effects:true, controls:'buttons', size:'medium',
   opacity:.94, deadZone:.15, leftHanded:false, quality:'auto',
-  tapMove:true, camera:'normal', voice:false, speechLanguage:'ms-MY'
+  tapMove:true, camera:'normal', voice:false, speechLanguage:'ms-MY', voiceEngine:'auto'
 };
 
 interface StoragePort { getItem(key: string): string|null; setItem(key: string, value: string): void; removeItem(key: string): void }
@@ -67,6 +68,7 @@ export class SaveSystem {
         opacity: typeof raw.opacity==='number' && Number.isFinite(raw.opacity) ? Math.max(.4,Math.min(1,raw.opacity)) : defaults.opacity,
         deadZone: typeof raw.deadZone==='number' && Number.isFinite(raw.deadZone) ? Math.max(.04,Math.min(.35,raw.deadZone)) : defaults.deadZone,
         tapMove:raw.tapMove!==false, camera:raw.camera==='close'||raw.camera==='wide'?raw.camera:'normal',
+        voiceEngine:raw.voiceEngine==='browser'||raw.voiceEngine==='whisper'?raw.voiceEngine:'auto',
         voice:raw.voice===true, speechLanguage:raw.speechLanguage==='en-US'?'en-US':'ms-MY',
         leftHanded:raw.leftHanded===true, music:raw.music!==false, effects:raw.effects!==false,
         quality: raw.quality==='low'||raw.quality==='medium'||raw.quality==='high' ? raw.quality : 'auto'

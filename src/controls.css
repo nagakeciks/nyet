@@ -83,3 +83,14 @@
   [data-screen=game] #hud { grid-template-columns:auto minmax(0,1fr) auto; }
   .place div { min-width:0; }
 }
+#voice-setup {
+  position:absolute; z-index:3; left:50%; bottom:max(94px,22dvh);
+  transform:translateX(-50%); width:min(355px,calc(100% - 32px)); padding:13px;
+  color:#254938; background:#fff8df; border:1px solid #f8d299; border-radius:16px;
+  box-shadow:0 5px 25px #182d2280; pointer-events:auto;
+}
+#voice-setup p,.voice-settings p { margin:0 0 8px; font-size:.91rem; }
+.voice-settings { grid-column:1 / -1; text-align:start; }
+.voice-actions { display:flex; flex-wrap:wrap; gap:7px; }
+[data-voice-progress] { display:block; width:100%; margin:6px 0; accent-color:#397556; }
+#voice-setup,.voice-actions button { -webkit-touch-callout:none; }

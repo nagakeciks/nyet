@@ -9,12 +9,17 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
-    "test": "vitest run tests/unit",
+    "test": "vitest run tests/unit --exclude \"**/.tooling/**\"",
     "test:e2e": "playwright test",
     "deploy": "npm run build && wrangler deploy"
   },
-  "engines": { "node": "^22.12.0 || >=24" },
-  "dependencies": { "three": "^0.185.0" },
+  "engines": {
+    "node": "^22.12.0 || >=24"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "three": "^0.185.0"
+  },
   "devDependencies": {
     "@playwright/test": "^1.58.0",
     "@types/node": "^24.0.0",

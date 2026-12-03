@@ -3,8 +3,10 @@ import { Audio } from './audio';
 import { Character, loadMonkey } from './character';
 import { Input, onWorldTap } from './input';
 import { Destination } from './destination';
-import { browserSpeech, LocalSpeech, SpokenMotion } from './voice';
-import type { SpeechStatus, VoiceCommand } from './voice';
+import { SpokenMotion } from './voice';
+import { VoiceCommandManager } from './voice/manager';
+import type { VoiceState } from './voice/manager';
+import type { VoiceCommand } from './voice';
 import { PickupEffects } from './effects';
 import { bananas, chest, distance, point, spawn, totalBananas, zoneAt, zones } from './level';
 import type { BananaSpec, Point } from './level';
@@ -13,7 +15,7 @@ import { Adventure, defaults, newProgress, SaveSystem } from './persistence';
 import type { Progress, Settings } from './persistence';
 import { ground, PlayerMotion } from './physics';
 import { makeCollision } from './scenery-data';
-import { UI } from './ui';
+import { UI, voiceProblems } from './ui';
 import type { Screen } from './ui';
 import { View } from './view';
 import { World } from './world';
@@ -26,7 +28,8 @@ export class Game {
   private map=makeCollision();
   private readonly destination=new Destination(p=>this.map.valid(p));
   private readonly spokenMotion=new SpokenMotion();
-  private readonly speech:LocalSpeech;
+  private readonly speech:VoiceCommandManager;
+  private speechPhase:VoiceState['phase']='idle';
   private destinationRing?:T.Mesh;
   private voiceJump=false;
   private voiceMoving=false;
@@ -62,10 +65,10 @@ export class Game {
 
   constructor(root:HTMLElement) {
     this.ui=new UI(root,()=>this.settings,a=>this.command(a),(key,value)=>this.change(key,value));
-    this.audio=new Audio(()=>this.settings,()=>this.state==='menu'||this.state==='game'||this.state==='victory');
+    this.audio=new Audio(()=>this.settings,()=>!this.speech?.busy&&(this.state==='menu'||this.state==='game'||this.state==='victory'));
     this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.state==='game',a=>this.command(a));
     this.input.deadZone=this.settings.deadZone;
-    this.speech=new LocalSpeech(browserSpeech,status=>this.speechStatus(status),command=>this.spoken(command));
+    this.speech=new VoiceCommandManager(status=>this.speechStatus(status),command=>this.spoken(command));
     onWorldTap(this.ui.canvas,()=>this.state==='game',(x,y)=>this.selectDestination(x,y));
     window.addEventListener('blur',()=>this.cancelAutomation(true));
     screen.orientation?.addEventListener('change',()=>this.cancelAutomation(true));
@@ -173,7 +176,7 @@ export class Game {
   private command(action:string) {
     if(action==='retry') { location.reload(); return; }
     this.audio.start();
-    this.audio.cue('click');
+    if(action!=='voiceListen') this.audio.cue('click');
     switch(action) {
       case 'pause':
         if(this.state==='game') { this.persist(); this.show('pause'); }
@@ -199,6 +202,7 @@ export class Game {
       case 'settings': case 'how':
         this.panelReturn=this.state;
         this.show(action);
+        if(action==='settings') void this.speech.refresh();
         break;
       case 'back': this.show(this.state==='confirm'?this.screenBeforeConfirm:this.panelReturn); break;
       case 'hint': this.showHint(); break;
@@ -206,9 +210,21 @@ export class Game {
       case 'voiceListen':
         if(this.settings.voice && this.state==='game') {
           if(this.speech.busy) this.speech.cancel();
-          else void this.speech.start(this.settings.speechLanguage);
+          else void this.speech.start(this.settings.speechLanguage,this.settings.voiceEngine);
         }
         break;
+      case 'voiceDownload':
+        if(this.settings.voice&&this.settings.voiceEngine!=='browser') void this.speech.download();
+        break;
+      case 'voiceBrowserPack':
+        if(this.settings.voice) void this.speech.installBrowser(this.settings.speechLanguage);
+        break;
+      case 'voiceCancel':
+        this.speech.cancel();
+        this.speech.cancelDownload();
+        this.speech.dismiss();
+        break;
+      case 'voiceRemove': void this.speech.remove(); break;
       case 'sound': {
         const enabled=this.settings.music||this.settings.effects;
         if(enabled) {
@@ -231,10 +247,23 @@ export class Game {
       case 'music': case 'effects': case 'leftHanded': case 'tapMove': case 'voice':
         this.settings[key]=value==='true';
         if(!this.settings[key]&&(key==='tapMove'||key==='voice')) this.cancelAutomation(true);
+        if(key==='voice') {
+          if(!this.settings.voice) {
+            this.speech.cancelDownload();
+            this.speech.dismiss();
+          } else void this.speech.refresh();
+        }
         break;
       case 'camera':
         this.settings.camera=value==='close'||value==='wide'?value:'normal';
         this.view?.setDistance(this.settings.camera);
+        break;
+      case 'voiceEngine':
+        this.settings.voiceEngine=value==='browser'||value==='whisper'?value:'auto';
+        this.cancelAutomation(true);
+        if(this.settings.voiceEngine==='browser') this.speech.cancelDownload();
+        this.speech.dismiss();
+        void this.speech.refresh();
         break;
       case 'speechLanguage':
         this.settings.speechLanguage=value==='en-US'?'en-US':'ms-MY';
@@ -277,11 +306,18 @@ export class Game {
     this.ui.automatic(true);
   }
 
-  private speechStatus(status:SpeechStatus) {
-    this.ui.listening(status==='listening');
-    if(status==='listening') this.ui.toast('voiceListening',undefined,5300);
-    if(status==='unavailable') this.ui.toast('voiceUnavailable',undefined,3500);
-    if(status==='error') this.ui.toast('voiceError',undefined,2600);
+  private speechStatus(state:VoiceState) {
+    const phase=state.phase;
+    const previous=this.speechPhase;
+    this.speechPhase=phase;
+    this.ui.voiceState(state);
+    this.ui.listening(phase==='listening');
+    if(this.state!=='game'||phase===previous) return;
+    if(phase==='idle'&&(previous==='listening'||previous==='processing')) this.ui.clearToast();
+    if(phase==='listening') this.ui.toast('voiceListening',undefined,3600);
+    if(phase==='processing') this.ui.toast('voiceProcessing',undefined,16000);
+    if(phase==='ready') this.ui.toast('voiceReady',undefined,2600);
+    if(phase==='problem'&&state.problem) this.ui.toast(voiceProblems[state.problem],undefined,3200);
   }
 
   private spoken(command:VoiceCommand|null) {

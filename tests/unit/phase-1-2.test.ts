@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as T from 'three';
 import { gameplayJump, selectLocomotion, strideRate, supplied } from '../../src/animation';
 import { Destination } from '../../src/destination';
 import { distance, point } from '../../src/level';
 import { CollisionMap, PlayerMotion, motion } from '../../src/physics';
-import { LocalSpeech, SpokenMotion, voiceCommand } from '../../src/voice';
+import { SpokenMotion, voiceCommand } from '../../src/voice';
+import { BrowserSpeechProvider } from '../../src/voice/browser';
 
 describe('resolved skeletal motion',()=>{
   it('selects supplied gaits, applies hysteresis and scales the stride to speed',()=>{
@@ -85,12 +86,7 @@ describe('explicit local speech',()=>{
     expect(movement.sample(7070)).toBeNull();
   });
   it('leaves recognition unavailable without a verified installed on-device pack',async()=>{
-    const updates=vi.fn();
-    const command=vi.fn();
-    const speech=new LocalSpeech(()=>undefined,updates,command);
-    await speech.start('ms-MY');
-    expect(updates).toHaveBeenCalledWith('unavailable');
-    expect(command).not.toHaveBeenCalled();
-    expect(speech.busy).toBe(false);
+    const speech=new BrowserSpeechProvider(()=>undefined);
+    expect(await speech.availability('ms-MY')).toBe('unavailable');
   });
 });

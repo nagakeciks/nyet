@@ -1,3 +1,5 @@
+/*
+  Permissions-Policy: microphone=(self), on-device-speech-recognition=(self)
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest
