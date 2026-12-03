@@ -59,7 +59,12 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
     return (await cache.keys()).map(req=>new URL(req.url).pathname);
   });
   expect(files).toContain('/assets/models/monkey.glb');
-  expect(files).toContain('/index.html');
+  expect(files).toContain('/');
+  const cachedHome=await page.evaluate(async()=>{
+    const response=await caches.match('/');
+    return response ? {status:response.status,redirected:response.redirected} : null;
+  });
+  expect(cachedHome).toEqual({status:200,redirected:false});
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('button',{name:'Mula Pengembaraan'}).click();

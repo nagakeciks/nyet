@@ -9,7 +9,10 @@ const assets=(await readdir(directory,{recursive:true,withFileTypes:true}))
 if(!assets.includes('/assets/models/monkey.glb')) {
   throw new Error('Copy the authorized Monkey.glb to public/assets/models/monkey.glb before building.');
 }
+const entry='/';
+const cacheURLs=assets.map(asset=>asset==='/index.html'?entry:asset);
 const build=createHash('sha256');
+build.update(await readFile(new URL(import.meta.url)));
 for(const asset of assets) {
   build.update(asset);
   build.update(await readFile(directory+asset));
@@ -17,10 +20,11 @@ for(const asset of assets) {
 const key='nyet-'+build.digest('hex').slice(0,16);
 await writeFile(resolve(directory,'sw.js'),`
 const CACHE = ${JSON.stringify(key)};
-const ASSETS = ${JSON.stringify(assets)};
+const ENTRY = ${JSON.stringify(entry)};
+const ASSETS = ${JSON.stringify(cacheURLs)};
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(
-    ASSETS.map(url => new Request(url, { cache: 'reload' }))
+    ASSETS.map(url => new Request(url, { cache: 'reload', redirect: 'error' }))
   )));
 });
 self.addEventListener('activate', event => {
@@ -36,7 +40,7 @@ self.addEventListener('fetch', event => {
   if (request.mode !== 'navigate' && !ASSETS.includes(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const key = request.mode === 'navigate' ? '/index.html' : url.pathname;
+    const key = request.mode === 'navigate' ? ENTRY : url.pathname;
     if (request.mode === 'navigate') return (await cache.match(key)) || fetch(request);
     try {
       return (await cache.match(key)) || fetch(request);
