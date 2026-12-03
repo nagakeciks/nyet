@@ -4,10 +4,9 @@ NYET is a gentle, single-player 3D collection adventure for ages 4–10. Follow 
 
 ## Local development
 
-Use Node.js 22.12 or newer on the 22 line, or Node.js 24 or newer, with npm. Clone the repository, then put your authorized copy of Monkey.glb at `public/assets/models/monkey.glb`. The local workspace includes the byte-identical optimized model. Git ignores GLB files until explicit permission to publish the asset is confirmed.
+Use Node.js 22.12 or newer on the 22 line, or Node.js 24 or newer, with npm. Clone the repository. The authorized model is bundled at `public/assets/models/monkey.glb`. The bundled model is byte-identical to the supplied optimized GLB.
 
 ```powershell
-Copy-Item -LiteralPath 'D:\Projects\Personal\Models\Kids\Monkey.glb' -Destination 'public/assets/models/monkey.glb'
 npm ci
 npm run dev
 ```

@@ -73,7 +73,7 @@ The local repository was initialized on `main` after GitHub returned no refs. Th
 
 The local implementation is recorded in 9f2fbde (game and project setup) and 3c3b115 (camera, touch dead zone, and boundary regression coverage). The report is a separate documentation commit.
 
-The optimized model is bundled in this checkout and ignored by Git while public distribution permission is pending. Wrangler reported no authenticated account. The dry run parsed the Worker configuration and read the built assets. The production Worker and its URLs were not verified. Publishing requires approval to distribute the model, an authenticated account with access to the intended Worker and authorization to push or deploy. The README records the exact Wrangler commands.
+The owner confirmed public distribution permission for the optimized model and authorized the GitHub push and the Cloudflare release. The local Wrangler dry run parsed the Worker configuration and read the built assets. The README records the build and deployment commands.
 
 ## Limits and Phase 2
 

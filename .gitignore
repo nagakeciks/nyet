@@ -11,5 +11,6 @@ playwright-report/
 *.blend[0-9]*
 *.blend
 *.glb
+!public/assets/models/monkey.glb
 *.gltf
 *.fbx
