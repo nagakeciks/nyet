@@ -5,6 +5,8 @@ import type { Settings } from './persistence';
 
 export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'error';
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
+const svg=(body:string)=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
+const direction=(degrees:number)=>svg('<path transform="rotate('+degrees+' 12 12)" d="M6 14l6-6 6 6"/>');
 const icon=(value:string)=>'<span class="symbol" aria-hidden="true">'+value+'</span>';
 
 export class UI {
@@ -48,13 +50,17 @@ export class UI {
         <div id="movement">
           <div id="joystick" aria-label="Joystick"><div id="stick-axis"></div><div id="knob"></div></div>
           <div id="dpad">
-            <button type="button" id="up" data-direction="0,-1">▲</button>
-            <button type="button" id="leftArrow" data-direction="-1,0">◀</button>
-            <button type="button" id="right" data-direction="1,0">▶</button>
-            <button type="button" id="down" data-direction="0,1">▼</button>
+            <button type="button" id="up" data-direction="0,-1">${direction(0)}</button>
+            <button type="button" id="leftArrow" data-direction="-1,0">${direction(-90)}</button>
+            <button type="button" id="right" data-direction="1,0">${direction(90)}</button>
+            <button type="button" id="down" data-direction="0,1">${direction(180)}</button>
           </div>
         </div>
-        <button type="button" id="jump"><span aria-hidden="true">↑</span><b></b></button>
+        <div id="action-controls">
+          <button type="button" id="stop-motion" class="compact-control" data-act="stopMotion">${svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>')}</button>
+          <button type="button" id="microphone" class="compact-control" data-act="voiceListen" aria-pressed="false">${svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/>')}</button>
+          <button type="button" id="jump">${svg('<path d="M12 17V5m-6 6 6-6 6 6M7 20h10"/>')}</button>
+        </div>
       </div>
       <div id="confetti" aria-hidden="true"></div>`;
     this.canvas=el<HTMLCanvasElement>('world');
@@ -113,6 +119,12 @@ export class UI {
       '<i style="--left:'+((i*37)%100)+'%;--delay:'+(i%9)*.07+'s;--turn:'+(115+i*19)+'deg;--color:'+['#ffc656','#f08d72','#cab0f5','#9fcb78','#ffebad'][i%5]+'"></i>').join('');
     window.setTimeout(()=>field.replaceChildren(),3150);
   }
+  listening(active:boolean) { el('microphone').setAttribute('aria-pressed',String(active)); }
+  automatic(active:boolean) {
+    const value=String(active);
+    if(this.root.dataset.autoMoving!==value) this.root.dataset.autoMoving=value;
+  }
+
   settingsChanged(rebuild:boolean) {
     this.applySettings();
     this.updateLabels();
@@ -123,6 +135,7 @@ export class UI {
     const s=this.current();
     this.root.dataset.hand=s.leftHanded?'left':'right';
     this.root.dataset.scheme=s.controls;
+    this.root.dataset.voice=String(s.voice);
     this.root.dataset.controlSize=s.size;
     this.root.style.setProperty('--control-opacity',String(s.opacity));
     document.documentElement.lang=s.language;
@@ -137,7 +150,10 @@ export class UI {
       el(id).setAttribute('aria-label',this.t(id));
       if(id==='hint'||id==='pause') el(id).title=this.t(id);
     }
-    el('jump').querySelector('b')!.textContent=this.t('jump');
+    el('microphone').setAttribute('aria-label',this.t('voiceListen'));
+    el('stop-motion').setAttribute('aria-label',this.t('stopMotion'));
+    el('joystick').setAttribute('aria-label',this.t('joystick'));
+    this.controlRoot.setAttribute('aria-label',this.t('controls'));
     for(const id of ['sound','menu-sound']) {
       el(id).textContent=this.current().effects||this.current().music?'♫':'♪';
       el(id).setAttribute('aria-label',this.t('sound'));
@@ -168,6 +184,11 @@ export class UI {
       '<label class="setting"><span>'+this.t('opacity')+'</span><input type="range" min=".4" max="1" step=".03" value="'+this.current().opacity+'" data-setting="opacity"></label>'+
       '<label class="setting"><span>'+this.t('deadZone')+'</span><input type="range" min=".04" max=".35" step=".01" value="'+this.current().deadZone+'" data-setting="deadZone"></label>'+
       this.toggle('leftHanded','left')+
+      this.toggle('tapMove','tapMove')+
+      this.options('camera','camera',[['close','close'],['normal','normal'],['wide','wide']])+
+      this.toggle('voice','voice')+
+      this.options('speechLanguage','speechLanguage',[['ms-MY','Bahasa Melayu'],['en-US','English']],false)+
+      '<p class="setting-note">'+this.t('voicePrivacy')+'</p>'+
       this.options('quality','quality',[['auto','auto'],['low','low'],['medium','medium'],['high','high']])+
       this.options('language','language',[['en','English'],['ms','Bahasa Melayu']],false)+'</div>'+
       '<div class="modal-actions">'+(document.fullscreenEnabled?this.button('fullscreen','fullscreen','secondary'):'')+this.button('back','back','primary')+'</div>';

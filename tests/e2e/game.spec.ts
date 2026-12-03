@@ -25,6 +25,7 @@ test('full touchscreen adventure with a real touch joystick',async({browser,brow
     await open(page);
     await page.getByRole('button',{name:'Settings'}).click();
     await page.locator('[data-setting=quality]').selectOption('low');
+    await page.locator('[data-setting=controls]').selectOption('joystick');
     await page.getByRole('button',{name:'Back',exact:true}).click();
     await finish(page,await afterStartTouch(page));
   } finally { await context.close(); }
@@ -47,6 +48,9 @@ test('native multitouch, direction buttons, cancellation, and restored settings'
   try {
     const page=await context.newPage();
     await open(page);
+    await page.getByRole('button',{name:'Settings'}).click();
+    await page.locator('[data-setting=controls]').selectOption('joystick');
+    await page.getByRole('button',{name:'Back',exact:true}).click();
     await begin(page);
     const joy=await touch(page);
     const jump=await page.locator('#jump').boundingBox();

@@ -29,6 +29,9 @@ export class Input {
     window.addEventListener('orientationchange',()=>this.reset());
     document.addEventListener('visibilitychange',()=>{if (document.hidden) this.reset();});
 
+    for(const type of ['contextmenu','dragstart','selectstart']) {
+      controls.addEventListener(type,event=>event.preventDefault());
+    }
     const moveStick=(event:PointerEvent)=>{
       const rect=joystick.getBoundingClientRect();
       const radius=rect.width*.36;
@@ -41,7 +44,7 @@ export class Input {
       this.stick=magnitude ? {x:rawX/magnitude*strength,z:rawZ/magnitude*strength} : {x:0,z:0};
     };
     joystick.addEventListener('pointerdown',event=>{
-      if (!this.canMove() || this.joystickId!==null) return;
+      if (!this.canMove() || event.button!==0 || this.joystickId!==null) return;
       event.preventDefault();
       this.joystickId=event.pointerId;
       joystick.setPointerCapture(event.pointerId);
@@ -56,7 +59,7 @@ export class Input {
       const [x,z]=(button.dataset.direction ?? '0,0').split(',').map(Number);
       const held=new Set<number>();
       button.addEventListener('pointerdown',event=>{
-        if (!this.canMove()) return;
+        if (!this.canMove() || event.button!==0) return;
         event.preventDefault();
         button.setPointerCapture(event.pointerId);
         this.directions.set(event.pointerId,[x,z]);
@@ -71,8 +74,12 @@ export class Input {
         });
       }
     }
-    controls.querySelector<HTMLButtonElement>('#jump')?.addEventListener('pointerdown',event=>{
-      if (!this.canMove()) return;
+    const jumpButton=controls.querySelector<HTMLButtonElement>('#jump');
+    jumpButton?.addEventListener('click',event=>{
+      if(event.detail===0 && this.canMove()) this.jump=true;
+    });
+    jumpButton?.addEventListener('pointerdown',event=>{
+      if (!this.canMove() || event.button!==0) return;
       event.preventDefault();
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
       this.jump=true;
@@ -97,15 +104,46 @@ export class Input {
     this.jump=false;
   }
   sample() {
-    let x=this.stick.x;
-    let z=this.stick.z;
-    const horizontal = Number(this.keyboard.has('KeyD')||this.keyboard.has('ArrowRight'))-Number(this.keyboard.has('KeyA')||this.keyboard.has('ArrowLeft'));
-    const vertical = Number(this.keyboard.has('KeyS')||this.keyboard.has('ArrowDown'))-Number(this.keyboard.has('KeyW')||this.keyboard.has('ArrowUp'));
-    x+=horizontal;
-    z+=vertical;
-    for (const [dx,dz] of this.directions.values()) { x+=dx; z+=dz; }
     const jump=this.jump;
     this.jump=false;
-    return { move:normalized(x,z), jump };
+    if(this.keyboard.size) {
+      const x=Number(this.keyboard.has('KeyD')||this.keyboard.has('ArrowRight'))-
+        Number(this.keyboard.has('KeyA')||this.keyboard.has('ArrowLeft'));
+      const z=Number(this.keyboard.has('KeyS')||this.keyboard.has('ArrowDown'))-
+        Number(this.keyboard.has('KeyW')||this.keyboard.has('ArrowUp'));
+      return {move:normalized(x,z),jump,manual:true};
+    }
+    if(this.directions.size) {
+      let x=0,z=0;
+      for(const [dx,dz] of this.directions.values()) { x+=dx; z+=dz; }
+      return {move:normalized(x,z),jump,manual:true};
+    }
+    return {move:this.stick,jump,manual:jump||Math.hypot(this.stick.x,this.stick.z)>.005};
+  }
+}
+
+export function onWorldTap(canvas:HTMLCanvasElement,active:()=>boolean,select:(x:number,y:number)=>void) {
+  let pointer:{id:number;x:number;y:number;time:number}|undefined;
+  canvas.addEventListener('pointerdown',event=>{
+    if(!active() || !event.isPrimary || event.button!==0 || pointer) return;
+    pointer={id:event.pointerId,x:event.clientX,y:event.clientY,time:performance.now()};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove',event=>{
+    if(pointer?.id===event.pointerId && Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>12) pointer=undefined;
+  });
+  canvas.addEventListener('pointerup',event=>{
+    if(pointer?.id!==event.pointerId) return;
+    const tap=pointer;
+    pointer=undefined;
+    if(active() && performance.now()-tap.time<520 && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<12) {
+      select(event.clientX,event.clientY);
+    }
+  });
+  for(const type of ['pointercancel','lostpointercapture'] as const) {
+    canvas.addEventListener(type,event=>{ if(pointer?.id===event.pointerId) pointer=undefined; });
+  }
+  for(const type of ['contextmenu','dragstart','selectstart']) {
+    canvas.addEventListener(type,event=>{ if(active()) event.preventDefault(); });
   }
 }

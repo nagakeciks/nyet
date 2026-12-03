@@ -1,9 +1,12 @@
 import * as T from 'three';
 import { Audio } from './audio';
 import { Character, loadMonkey } from './character';
-import { Input } from './input';
+import { Input, onWorldTap } from './input';
+import { Destination } from './destination';
+import { browserSpeech, LocalSpeech, SpokenMotion } from './voice';
+import type { SpeechStatus, VoiceCommand } from './voice';
 import { PickupEffects } from './effects';
-import { bananas, chest, distance, spawn, totalBananas, zoneAt, zones } from './level';
+import { bananas, chest, distance, point, spawn, totalBananas, zoneAt, zones } from './level';
 import type { BananaSpec, Point } from './level';
 import { Navigation } from './navigation';
 import { Adventure, defaults, newProgress, SaveSystem } from './persistence';
@@ -21,6 +24,12 @@ function storage() {
 }
 export class Game {
   private map=makeCollision();
+  private readonly destination=new Destination(p=>this.map.valid(p));
+  private readonly spokenMotion=new SpokenMotion();
+  private readonly speech:LocalSpeech;
+  private destinationRing?:T.Mesh;
+  private voiceJump=false;
+  private voiceMoving=false;
   private save=new SaveSystem(storage(),p=>this.map.valid(p));
   private settings=this.save.settings();
   private player=new PlayerMotion(this.map);
@@ -56,11 +65,17 @@ export class Game {
     this.audio=new Audio(()=>this.settings,()=>this.state==='menu'||this.state==='game'||this.state==='victory');
     this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.state==='game',a=>this.command(a));
     this.input.deadZone=this.settings.deadZone;
+    this.speech=new LocalSpeech(browserSpeech,status=>this.speechStatus(status),command=>this.spoken(command));
+    onWorldTap(this.ui.canvas,()=>this.state==='game',(x,y)=>this.selectDestination(x,y));
+    window.addEventListener('blur',()=>this.cancelAutomation(true));
+    screen.orientation?.addEventListener('change',()=>this.cancelAutomation(true));
+    window.addEventListener('orientationchange',()=>this.cancelAutomation(true));
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){this.persist();this.audio.suspend();}
+      if(document.hidden){this.cancelAutomation(true);this.persist();this.audio.suspend();}
       else {this.frameStamp=0; if(this.state==='game'||this.state==='menu') this.audio.resume();}
     });
     window.addEventListener('pagehide',event=>{
+      this.cancelAutomation(true);
       this.persist();
       if(!event.persisted) {
         cancelAnimationFrame(this.loop);
@@ -70,13 +85,22 @@ export class Game {
     this.ui.canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault(); this.persist(); this.fail('contextError');
     });
-    if(new URLSearchParams(location.search).has('qa')) Object.assign(window,{nyetQA:()=>({
+    if(new URLSearchParams(location.search).has('qa')) Object.assign(window,{
+      nyetProject:(x:number,z:number,offset=0)=>this.view?.project(x,ground(point(x,z))+offset,z),
+      nyetQA:()=>({
       position:{...this.player.position}, velocity:{...this.player.velocity}, grounded:this.player.grounded,
       screen:this.state, collected:[...this.adventure.ids], checkpoints:[...this.adventure.progress.visited],
       actualMonkey:!!this.character, victory:this.adventure.progress.victory,
       fps:this.seconds?this.frames/this.seconds:0, drawCalls:this.view?.renderer.info.render.calls,
       triangles:this.view?.renderer.info.render.triangles, quality:this.view?.low?'low':'standard',
-      hint:this.hint?.points.map(p=>({...p}))??[]
+      hint:this.hint?.points.map(p=>({...p}))??[],
+      destination:this.destination.target?{...this.destination.target}:null,
+      voiceMoving:this.voiceMoving, listening:this.speech.busy,
+      clips:this.character?.clips??[], clip:this.character?.animation.clip,
+      playbackRate:this.character?.animation.rate, limbPose:this.character?.limbPose,
+      projectedHeight:this.character&&this.view?
+        this.view.project(this.player.position.x,this.player.position.y,this.player.position.z).y-
+        this.view.project(this.player.position.x,this.player.position.y+this.character.height,this.player.position.z).y:0
     })});
   }
 
@@ -92,12 +116,14 @@ export class Game {
       this.character=new Character(gltf);
       this.world=new World();
       this.arrow=this.makeArrow();
-      this.view.scene.add(this.world.root,this.character.root,this.arrow,this.effects.mesh);
+      this.destinationRing=this.makeDestinationRing();
+      this.view.scene.add(this.world.root,this.character.root,this.arrow,this.effects.mesh,this.destinationRing);
+      this.view.setDistance(this.settings.camera);
       this.view.setQuality(this.settings.quality);
       this.world.language(this.settings.language);
       this.player.setPosition(spawn);
       const floor=ground(spawn);
-      this.character.update(this.player,floor,0,0,true,false);
+      this.character.update(this.player,floor,0,true,false);
       this.world.update(0,spawn,this.adventure.ids,false,this.view.low);
       this.view.frame(this.player.position,floor,0,true);
       this.ui.loading(1);
@@ -111,11 +137,13 @@ export class Game {
 
   private fail(key:'loadError'|'webglError'|'contextError') {
     cancelAnimationFrame(this.loop);
+    this.cancelAutomation(true);
     this.state='error';
     this.input.reset();
     this.ui.failure(key);
   }
   private show(screen:Screen) {
+    this.cancelAutomation(true);
     this.state=screen;
     this.input.reset();
     this.ui.show(screen,!!this.save.read());
@@ -174,6 +202,13 @@ export class Game {
         break;
       case 'back': this.show(this.state==='confirm'?this.screenBeforeConfirm:this.panelReturn); break;
       case 'hint': this.showHint(); break;
+      case 'stopMotion': this.cancelAutomation(); this.player.stop(); break;
+      case 'voiceListen':
+        if(this.settings.voice && this.state==='game') {
+          if(this.speech.busy) this.speech.cancel();
+          else void this.speech.start(this.settings.speechLanguage);
+        }
+        break;
       case 'sound': {
         const enabled=this.settings.music||this.settings.effects;
         if(enabled) {
@@ -193,7 +228,18 @@ export class Game {
 
   private change(key:keyof Settings,value:string) {
     switch(key) {
-      case 'music': case 'effects': case 'leftHanded': this.settings[key]=value==='true'; break;
+      case 'music': case 'effects': case 'leftHanded': case 'tapMove': case 'voice':
+        this.settings[key]=value==='true';
+        if(!this.settings[key]&&(key==='tapMove'||key==='voice')) this.cancelAutomation(true);
+        break;
+      case 'camera':
+        this.settings.camera=value==='close'||value==='wide'?value:'normal';
+        this.view?.setDistance(this.settings.camera);
+        break;
+      case 'speechLanguage':
+        this.settings.speechLanguage=value==='en-US'?'en-US':'ms-MY';
+        this.cancelAutomation(true);
+        break;
       case 'opacity': this.settings.opacity=Number(value)||defaults.opacity; break;
       case 'deadZone': this.settings.deadZone=Number(value)||defaults.deadZone; this.input.deadZone=this.settings.deadZone; break;
       case 'language': this.settings.language=value==='ms'?'ms':'en'; break;
@@ -205,6 +251,60 @@ export class Game {
     if(key==='quality') this.view?.setQuality(this.settings.quality);
     if(key==='language') this.world?.language(this.settings.language);
     this.ui.settingsChanged(key==='language');
+  }
+
+  private cancelAutomation(resetVoice=false) {
+    this.destination.cancel();
+    if(resetVoice) {
+      this.spokenMotion.reset();
+      this.player.stop();
+    }
+    else this.spokenMotion.stop();
+    this.speech.cancel();
+    this.voiceJump=this.voiceMoving=false;
+    this.ui.automatic(false);
+  }
+
+  private selectDestination(x:number,y:number) {
+    if(!this.settings.tapMove||!this.world||!this.view) return;
+    const items=[...this.world.collectibles.values()].filter(item=>item.visible);
+    const selected=this.view.pick(x,y,this.world.terrain,items);
+    this.cancelAutomation();
+    if(!selected || !this.destination.start(this.player.position,point(selected.x,selected.z))) {
+      this.ui.toast('blockedDestination',undefined,1750);
+      return;
+    }
+    this.ui.automatic(true);
+  }
+
+  private speechStatus(status:SpeechStatus) {
+    this.ui.listening(status==='listening');
+    if(status==='listening') this.ui.toast('voiceListening',undefined,5300);
+    if(status==='unavailable') this.ui.toast('voiceUnavailable',undefined,3500);
+    if(status==='error') this.ui.toast('voiceError',undefined,2600);
+  }
+
+  private spoken(command:VoiceCommand|null) {
+    if(this.state!=='game'||!this.settings.voice||document.hidden) return;
+    if(!command) {this.ui.toast('voiceUnknown',undefined,2500);return;}
+    this.cancelAutomation();
+    this.ui.toast('voiceAccepted',undefined,1600);
+    switch(command) {
+      case 'help': this.showHint(); break;
+      case 'jump': this.voiceJump=true; break;
+      case 'stop': this.player.stop(); break;
+      case 'turn': this.player.stop(); this.player.facing+=Math.PI; break;
+      default: this.spokenMotion.start(command,performance.now()); this.ui.automatic(true); break;
+    }
+  }
+
+  private makeDestinationRing() {
+    const ring=new T.Mesh(new T.RingGeometry(.35,.53,32),new T.MeshBasicMaterial({
+      color:0xffe480,transparent:true,opacity:.88,side:T.DoubleSide,depthWrite:false
+    }));
+    ring.rotation.x=-Math.PI/2;
+    ring.visible=false;
+    return ring;
   }
 
   private showHint() {
@@ -234,7 +334,15 @@ export class Game {
 
   private step(dt:number) {
     this.activeTime+=dt;
-    const {move,jump}=this.input.sample();
+    const input=this.input.sample();
+    if(input.manual) this.cancelAutomation();
+    const voice=this.spokenMotion.sample(performance.now());
+    if(this.voiceMoving && !voice && !input.manual) this.player.stop();
+    this.voiceMoving=!!voice;
+    const move=input.manual?input.move:voice??this.destination.sample(this.player.position,dt)??input.move;
+    const jump=input.jump||this.voiceJump;
+    this.voiceJump=false;
+    this.ui.automatic(!!this.destination.target||this.voiceMoving);
     this.moved+=Math.hypot(move.x,move.z)*dt;
     const effect=this.player.update(dt,move,jump);
     if(effect.jumped) this.audio.cue('jump');
@@ -303,7 +411,15 @@ export class Game {
     const p=this.player.position;
     const floor=ground(p);
     const menu=this.state==='menu'||(this.state==='how'||this.state==='settings')&&this.panelReturn==='menu';
-    this.character.update(this.player,floor,dt,this.time,menu,this.time<this.celebrationUntil);
+    this.character.update(this.player,floor,dt,menu,this.time<this.celebrationUntil);
+    const destination=this.destination.target;
+    if(this.destinationRing) {
+      this.destinationRing.visible=!!destination && this.state==='game';
+      if(destination) {
+        this.destinationRing.position.set(destination.x,ground(destination)+.085,destination.z);
+        this.destinationRing.scale.setScalar(1+Math.sin(this.time*5)*.13);
+      }
+    }
     this.world.update(this.time,p,this.adventure.ids,this.adventure.progress.victory,this.view.low);
     if(this.arrow) {
       const target=this.hint?.points[0];
@@ -316,7 +432,7 @@ export class Game {
       }
     }
     this.effects.update(dt,this.view.camera.quaternion);
-    this.view.frame(p,floor,dt,menu);
+    this.view.frame(p,floor,dt,menu,this.character.height,this.player.velocity);
   };
 
   offlineReady() { this.ui.setOffline(); }

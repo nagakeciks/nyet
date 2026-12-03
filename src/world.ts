@@ -88,6 +88,7 @@ function water(parent:T.Group) {
 
 export class World {
   readonly root=new T.Group();
+  readonly terrain=makeTerrain();
   readonly collectibles=new Map<string,T.Group>();
   readonly chest=treasure();
   private readonly foliage=new T.Group();
@@ -100,7 +101,7 @@ export class World {
   readonly language:(id:string)=>void;
 
   constructor() {
-    this.root.add(makeTerrain(),this.foliage,this.details,this.chest.group);
+    this.root.add(this.terrain,this.foliage,this.details,this.chest.group);
     const batches=new Map<string,{basic:Batch;leaves:Batch}>();
     const details=new Map<string,Batch>();
     for(const [index,prop] of scenery.entries()) {

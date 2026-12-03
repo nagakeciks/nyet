@@ -4,7 +4,7 @@ NYET is a gentle, single-player 3D collection adventure for ages 4–10. Follow 
 
 ## Local development
 
-Use Node.js 22.12 or newer on the 22 line, or Node.js 24 or newer, with npm. Clone the repository. The authorized model is bundled at `public/assets/models/monkey.glb`. The bundled model is byte-identical to the supplied optimized GLB.
+Use Node.js 22.12 or newer on the 22 line, or Node.js 24 or newer, with npm. Clone the repository. The authorized model is bundled at `public/assets/models/monkey-animated.glb`. The bundled model uses the supplied animated rig and a lossless texture derivative.
 
 ```powershell
 npm ci
@@ -28,7 +28,9 @@ The game uses Three.js, TypeScript, Vite, HTML and CSS. Settings and progress us
 ## Play
 
 - **Keyboard.** Move with WASD or the arrow keys. Space jumps, Esc pauses or resumes, and R opens restart confirmation.
-- **Touch.** Move with the joystick and tap Jump with a second finger. Settings also offer a four-button directional pad, three sizes, opacity and left-handed controls. Both portraits and landscapes use the same adventure.
+- **Touch.** Hold the directional icons on the left and tap the jump icon with a second finger. Settings also offer a joystick, control sizes, opacity and a reversed layout. Both portraits and landscapes use the same adventure.
+- **Tap or click.** Pick reachable ground or a banana to follow a safe route. Manual input cancels navigation. Camera distance and tap-to-move are configurable.
+- **Voice.** Optional tap-to-speak requires an installed on-device language pack and starts disabled. See [Voice control](docs/VOICE_CONTROL.md).
 - **Hints and saves.** Tap the question mark to find a reachable banana or the chest. Checkpoints, bananas, pauses and completion save progress locally. Continue Adventure restores that progress after closing the game.
 - **Graphics.** Auto adjusts quality from observed frame timing. Low reduces resolution and foliage and uses a contact shadow. Medium and High add directional shadows with progressively larger render and shadow budgets.
 
@@ -42,7 +44,9 @@ The game uses Three.js, TypeScript, Vite, HTML and CSS. Settings and progress us
 
 ## Model and installation
 
-The character controller loads the supplied GLB once through GLTFLoader. It uses a 2.27-unit visual height and aligns the lowest point with the ground. The plush materials and textures come from the supplied model. This GLB is unrigged. Idle, locomotion, jumping, landing and celebration use procedural animation. The controller can blend named glTF clips if a rigged model becomes available.
+The character controller loads the supplied rig with GLTFLoader and its bundled MeshoptDecoder. Running and Walking use the original skeletal clips. The jump plays a physics-timed derivative of Jump_Over_Obstacle, and Idle uses a subtle loop on the existing rig. The runtime GLB preserves the supplied animations, materials and UV mapping.
+
+[Character animations](docs/CHARACTER_ANIMATIONS.md) · [Phase 1.1 report](docs/PHASE_1_1_REPORT.md) · [Phase 1.2 report](docs/PHASE_1_2_REPORT.md)
 
 Once the production build shows **Ready to play offline**, the app, embedded textures and GLB are in the versioned cache. Android users can open the browser menu and choose **Install app**. On iPhone or iPad, open Safari’s **Share** menu and choose **Add to Home Screen**. How to Play includes the same guidance.
 

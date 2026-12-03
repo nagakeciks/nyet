@@ -1,24 +1,28 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { RigAnimation, supplied } from './animation';
 import type { PlayerMotion } from './physics';
 
-const modelURL='/assets/models/monkey.glb';
-type Anim='idle'|'walk'|'run'|'jump'|'land'|'wave'|'celebrate';
+export const modelURL='/assets/models/monkey-animated.glb';
 
 export async function loadMonkey(progress:(value:number)=>void) {
-  const loader=new GLTFLoader();
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const model=await loader.loadAsync(modelURL,event=>{
-    const total=event.total || 8686856;
+    const total=event.total || 8195204;
     progress(Math.min(.86,event.loaded/total*.86));
   });
-  let textured=false;
+  let rigged=false;
   model.scene.traverse(child=>{
-    if(child instanceof T.Mesh && child.material instanceof T.MeshStandardMaterial) {
-      textured ||= !!(child.material.map && child.material.normalMap && child.material.roughnessMap);
+    if(child instanceof T.SkinnedMesh && child.material instanceof T.MeshStandardMaterial) {
+      rigged ||= !!(child.skeleton.bones.length && child.material.map && child.material.normalMap && child.material.roughnessMap);
     }
   });
-  if(!textured) throw new Error('The monkey’s embedded materials are incomplete.');
+  const names=new Set(model.animations.map(clip=>clip.name));
+  if(!rigged || Object.values(supplied).some(name=>!names.has(name))) {
+    throw new Error('The monkey rig, textures or supplied motion clips are incomplete.');
+  }
   return model;
 }
 
@@ -26,30 +30,32 @@ export class Character {
   readonly root=new T.Group();
   readonly visual=new T.Group();
   readonly height=2.27;
-  private readonly mixer: T.AnimationMixer;
-  private readonly actions=new Map<Anim,T.AnimationAction>();
-  private action?: T.AnimationAction;
-  private stride=0;
-  private readonly shadow: T.Mesh;
-  readonly origin: T.Vector3;
+  readonly animation:RigAnimation;
+  readonly clips:{name:string;duration:number}[];
+  private readonly shadow:T.Mesh;
+  private readonly limb?:T.Object3D;
+  get limbPose() { return this.limb?.quaternion.toArray()??[]; }
 
   constructor(model:GLTF) {
     const object=model.scene;
     object.updateMatrixWorld(true);
-    const box=new T.Box3().setFromObject(object);
+    const box=new T.Box3().setFromObject(object,true);
     const center=box.getCenter(new T.Vector3());
-    const dimensions=box.getSize(new T.Vector3());
-    const scale=this.height/dimensions.y;
+    const scale=this.height/(box.max.y-box.min.y);
     object.scale.setScalar(scale);
     object.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
-    this.origin=object.position.clone();
     object.traverse(child=>{
-      if(!('isMesh' in child)) return;
+      if(!(child instanceof T.SkinnedMesh)) return;
       child.castShadow=true;
       child.receiveShadow=true;
+      // The jumping pose can extend past the rest-pose skin bounds.
+      child.frustumCulled=false;
     });
     this.visual.add(object);
     this.root.add(this.visual);
+    this.limb=object.getObjectByName('mixamorigLeftLeg');
+    this.clips=model.animations.map(clip=>({name:clip.name,duration:clip.duration}));
+    this.animation=new RigAnimation(object,model.animations);
 
     const canvas=document.createElement('canvas');
     canvas.width=64; canvas.height=64;
@@ -62,40 +68,13 @@ export class Character {
       new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:-2}));
     this.shadow.rotation.x=-Math.PI/2;
     this.root.add(this.shadow);
-
-    this.mixer=new T.AnimationMixer(object);
-    const aliases: Record<Anim,RegExp>={
-      idle:/idle|stand/i,walk:/walk/i,run:/run|sprint/i,jump:/jump/i,land:/land/i,wave:/wave/i,celebrate:/celebr|victory|cheer/i
-    };
-    for(const [key,match] of Object.entries(aliases)) {
-      const clip=model.animations.find(animation=>match.test(animation.name));
-      if(clip) this.actions.set(key as Anim,this.mixer.clipAction(clip));
-    }
   }
 
-  update(m:PlayerMotion,floor:number,dt:number,t:number,menu:boolean,celebrating:boolean) {
-    const speed=Math.min(1,Math.hypot(m.velocity.x,m.velocity.z)/7.2);
+  update(m:PlayerMotion,floor:number,dt:number,menu:boolean,celebrating:boolean) {
     this.root.position.set(m.position.x,m.position.y,m.position.z);
     this.shadow.position.y=floor-m.position.y+.035;
-    const orientation=menu?.33:m.facing;
-    this.visual.rotation.y=orientation;
-    const state:Anim=celebrating?'celebrate':!m.grounded?'jump':m.landed>.03?'land':speed>.11?'walk':'idle';
-    const animation=this.actions.get(state);
-    if(this.action!==animation) {
-      this.action?.fadeOut(.18);
-      animation?.reset().fadeIn(.18).play();
-      this.action=animation;
-    }
-    this.mixer.update(dt);
-    this.stride+=dt*(2+speed*13);
-    const bounce=animation?0:Math.abs(Math.sin(this.stride))*speed*.12;
-    const cheers=celebrating && !animation ? Math.abs(Math.sin(t*8))*.31:0;
-    const bend=animation?0:Math.sin(t*2.5)*.015;
-    const air=!m.grounded&&!animation?Math.min(.11,m.jumpTime*.47):0;
-    this.visual.position.y=bounce+cheers;
-    this.visual.rotation.x=animation?0:speed*.079-air+(m.landed*.23);
-    this.visual.rotation.z=bend+Math.sin(this.stride)*speed*.052+(celebrating?Math.sin(t*9)*.12:0);
-    const squish=animation?0:Math.sin(t*2.6)*.012-m.landed*.21+(m.jumpTime<.08 && !m.grounded?-.025:0);
-    this.visual.scale.set(1-squish*.28,1+squish,1-squish*.28);
+    this.visual.rotation.y=menu?.33:m.facing;
+    const speed=menu?0:Math.hypot(m.velocity.x,m.velocity.z);
+    this.animation.update(speed,!menu&&(!m.grounded||m.landed>.025),celebrating,dt);
   }
 }

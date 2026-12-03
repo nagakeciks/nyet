@@ -23,9 +23,9 @@ test('representative responsive layouts and orientation changes',async({browser}
       await begin(page);
       await expect(page.locator('#hud')).toBeVisible();
       if(w<1300) {
-        await expect(page.locator('#joystick')).toBeVisible();
+        await expect(page.locator('#dpad')).toBeVisible();
         await expect(page.locator('#jump')).toBeInViewport();
-      } else await expect(page.locator('#joystick')).toBeHidden();
+      } else await expect(page.locator('#dpad')).toBeHidden();
       const fit=await page.locator('#hud').evaluate(node=>[...node.children].every(child=>{
         const r=child.getBoundingClientRect();
         return r.right<=innerWidth && r.left>=0;
@@ -58,7 +58,7 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
     const cache=await caches.open(keys[0]);
     return (await cache.keys()).map(req=>new URL(req.url).pathname);
   });
-  expect(files).toContain('/assets/models/monkey.glb');
+  expect(files).toContain('/assets/models/monkey-animated.glb');
   expect(files).toContain('/');
   const cachedHome=await page.evaluate(async()=>{
     const response=await caches.match('/');
@@ -76,11 +76,11 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
 });
 
 test('missing monkey shows friendly retry instead of starting a replacement',async({page})=>{
-  await page.route('**/assets/models/monkey.glb',route=>route.abort());
+  await page.route('**/assets/models/monkey-animated.glb',route=>route.abort());
   await page.goto('/?qa');
   await expect(page.getByText('The jungle couldn’t load. Check your connection and try again.')).toBeVisible({timeout:30000});
   expect((await snapshot(page)).actualMonkey).toBe(false);
-  await page.unroute('**/assets/models/monkey.glb');
+  await page.unroute('**/assets/models/monkey-animated.glb');
   await page.getByRole('button',{name:'Try Again'}).click();
   await expect(page.getByRole('button',{name:'Start Adventure'})).toBeVisible({timeout:30000});
 });

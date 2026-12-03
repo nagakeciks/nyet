@@ -92,6 +92,8 @@ export class PlayerMotion {
     this.grace = motion.coyote;
   }
 
+  stop() { this.velocity=point(0,0); }
+
   update(elapsed: number, input: Point, jump: boolean) {
     if (jump) this.buffer = motion.jumpBuffer;
     if (!this.map.valid(this.position) || !Number.isFinite(this.position.y) ||

@@ -6,8 +6,8 @@ const directory=resolve('dist');
 const assets=(await readdir(directory,{recursive:true,withFileTypes:true}))
   .filter(ent=>ent.isFile() && !['_headers','sw.js'].includes(ent.name))
   .map(ent=>resolve(ent.parentPath,ent.name).slice(directory.length).replaceAll('\\','/')).sort();
-if(!assets.includes('/assets/models/monkey.glb')) {
-  throw new Error('Copy the authorized Monkey.glb to public/assets/models/monkey.glb before building.');
+if(!assets.includes('/assets/models/monkey-animated.glb')) {
+  throw new Error('Copy the authorized Monkey.glb to public/assets/models/monkey-animated.glb before building.');
 }
 const entry='/';
 const cacheURLs=assets.map(asset=>asset==='/index.html'?entry:asset);
@@ -25,7 +25,7 @@ const ASSETS = ${JSON.stringify(cacheURLs)};
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(
     ASSETS.map(url => new Request(url, { cache: 'reload', redirect: 'error' }))
-  )));
+  )).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

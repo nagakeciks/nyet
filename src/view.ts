@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { clay, leavesMaterial } from './art';
 import type { Point } from './level';
-import type { Quality } from './persistence';
+import type { CameraDistance, Quality } from './persistence';
 
 type Preset=Exclude<Quality,'auto'>;
 const presets = {
@@ -22,6 +22,9 @@ export class View {
   private samples:number[]=[];
   private size={w:1,h:1};
   private first=true;
+  private readonly picker=new T.Raycaster();
+  private readonly tap=new T.Vector2();
+  private distance:CameraDistance='normal';
   private readonly cutOrigin=new T.Vector3();
   private readonly cutTarget=new T.Vector3();
 
@@ -115,15 +118,43 @@ export class View {
   get low() { return this.selected==='low'; }
   snap() { this.first=true; }
 
-  frame(p:Point & { y:number },floor:number,dt:number,menu:boolean) {
+  setDistance(distance:CameraDistance) { this.distance=distance; }
+
+  pick(clientX:number,clientY:number,terrain:T.Mesh,collectibles:T.Group[]) {
+    const box=this.renderer.domElement.getBoundingClientRect();
+    if(!box.width||!box.height) return;
+    this.tap.set((clientX-box.left)/box.width*2-1,1-(clientY-box.top)/box.height*2);
+    this.picker.setFromCamera(this.tap,this.camera);
+    const ground=this.picker.intersectObject(terrain,false)[0];
+    const collectible=this.picker.intersectObjects(collectibles,true)[0];
+    if(collectible && (!ground || collectible.distance<ground.distance)) {
+      const targets=new Set<T.Object3D>(collectibles);
+      let item:T.Object3D|null=collectible.object;
+      while(item && !targets.has(item)) item=item.parent;
+      return item?.position??collectible.point;
+    }
+    return ground?.point;
+  }
+
+  project(x:number,y:number,z:number) {
+    const box=this.renderer.domElement.getBoundingClientRect();
+    const p=new T.Vector3(x,y,z).project(this.camera);
+    return { x:box.left+(p.x+1)*box.width/2, y:box.top+(1-p.y)*box.height/2, visible:Math.abs(p.x)<1&&Math.abs(p.y)<1&&Math.abs(p.z)<1 };
+  }
+
+  frame(p:Point & { y:number },floor:number,dt:number,menu:boolean,height=2.27,velocity?:Point) {
     const portrait=this.size.h>this.size.w;
-    this.camera.fov=menu?(portrait?49:46):(portrait?49:43);
+    this.camera.fov=menu?(portrait?49:46):(portrait?53:49);
     if(menu) {
       this.destination.set(p.x+2.9,floor+(portrait?4.05:3.35),p.z+(portrait?9.1:7.8));
       this.target.set(p.x+(portrait?.16:-3.06),floor+(portrait?.31:1.25),p.z-2.7);
     } else {
-      this.destination.set(p.x,floor+(portrait?13.2:10.2),p.z+(portrait?11.5:11.3));
-      this.target.set(p.x,floor+.83,p.z-(portrait?2.4:2.8));
+      const distance=height*({close:2.94,normal:3.47,wide:4.25}[this.distance]+(portrait?.41:0));
+      const tilt=.49;
+      const lookX=(velocity?.x??0)*.065;
+      const lookZ=(velocity?.z??0)*.065;
+      this.destination.set(p.x,floor+height*.76+Math.sin(tilt)*distance,p.z+Math.cos(tilt)*distance);
+      this.target.set(p.x+lookX+(portrait?.23:0),floor+height*.77,p.z-height*(portrait?.64:.97)+lookZ);
     }
     const blend=this.first?1:1-Math.exp(-dt*(menu?4.4:8));
     this.camera.position.lerp(this.destination,blend);
@@ -131,7 +162,7 @@ export class View {
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.focus);
     this.cutOrigin.copy(this.camera.position);
-    this.cutTarget.set(p.x,p.y+1.2,p.z);
+    this.cutTarget.set(p.x,p.y+height*.56,p.z);
     this.first=false;
     this.sun.position.set(p.x-8,floor+14,p.z+6);
     this.sun.target.position.set(p.x,floor,p.z);

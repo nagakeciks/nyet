@@ -4,14 +4,17 @@ import { motion } from './physics';
 
 export type Language = 'en' | 'ms';
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
+export type CameraDistance = 'close' | 'normal' | 'wide';
 export interface Settings {
   language: Language; music: boolean; effects: boolean;
   controls: 'joystick' | 'buttons'; size: 'small' | 'medium' | 'large';
   opacity: number; deadZone: number; leftHanded: boolean; quality: Quality;
+  tapMove: boolean; camera: CameraDistance; voice: boolean; speechLanguage: 'en-US' | 'ms-MY';
 }
 export const defaults: Settings = {
-  language:'en', music:true, effects:true, controls:'joystick', size:'medium',
-  opacity:.94, deadZone:.15, leftHanded:false, quality:'auto'
+  language:'en', music:true, effects:true, controls:'buttons', size:'medium',
+  opacity:.94, deadZone:.15, leftHanded:false, quality:'auto',
+  tapMove:true, camera:'normal', voice:false, speechLanguage:'ms-MY'
 };
 
 interface StoragePort { getItem(key: string): string|null; setItem(key: string, value: string): void; removeItem(key: string): void }
@@ -59,10 +62,12 @@ export class SaveSystem {
       if (!raw) return {...defaults};
       return {
         language: raw.language==='ms'?'ms':'en',
-        controls: raw.controls==='buttons'?'buttons':'joystick',
+        controls: raw.controls==='joystick'?'joystick':'buttons',
         size: raw.size==='small'||raw.size==='large' ? raw.size : 'medium',
         opacity: typeof raw.opacity==='number' && Number.isFinite(raw.opacity) ? Math.max(.4,Math.min(1,raw.opacity)) : defaults.opacity,
         deadZone: typeof raw.deadZone==='number' && Number.isFinite(raw.deadZone) ? Math.max(.04,Math.min(.35,raw.deadZone)) : defaults.deadZone,
+        tapMove:raw.tapMove!==false, camera:raw.camera==='close'||raw.camera==='wide'?raw.camera:'normal',
+        voice:raw.voice===true, speechLanguage:raw.speechLanguage==='en-US'?'en-US':'ms-MY',
         leftHanded:raw.leftHanded===true, music:raw.music!==false, effects:raw.effects!==false,
         quality: raw.quality==='low'||raw.quality==='medium'||raw.quality==='high' ? raw.quality : 'auto'
       };

@@ -45,6 +45,7 @@ export class Navigation {
   }
 
   path<T extends Point>(start: Point, targets: T[]): { target: T; points: Point[] } | null {
+    if(targets.length===1 && walkLine(start,targets[0],this.valid)) return {target:targets[0],points:[targets[0]]};
     const origin=this.snap(start);
     if (origin<0) return null;
     const goal = new Map<number,T>();

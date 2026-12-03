@@ -1,0 +1,125 @@
+import * as T from 'three';
+import { motion } from './physics';
+
+export const supplied = {running:'Running',walking:'Walking',jumping:'Jump_Over_Obstacle'} as const;
+export type Locomotion='idle'|'walking'|'running'|'jumping'|'celebrating';
+
+export function selectLocomotion(previous:Locomotion,speed:number,jumping:boolean,celebrating:boolean):Locomotion {
+  if(jumping) return 'jumping';
+  if(celebrating && speed<.16) return 'celebrating';
+  if(speed<.16) return 'idle';
+  const threshold=previous==='running'?.45:.55;
+  return speed>=motion.speed*threshold?'running':'walking';
+}
+
+export function strideRate(state:Locomotion,speed:number) {
+  const reference=state==='running'?5.1:2.25;
+  return T.MathUtils.clamp(speed/reference,.48,1.56);
+}
+
+const groundEnvelope=[
+  [.30,0],[.40,-.015],[.50,.027],[.60,.175],[.70,.35],[.80,.48],
+  [.90,.43],[1.0,.331],[1.1,.134],[1.2,-.068],[1.3,-.046],[1.4,-.021],[1.62,.019]
+];
+const jumpTimeline=[[.30,0],[.45,.087],[.80,.34],[1.18,.675],[1.62,.835]];
+
+function interpolate(curve:number[][],value:number) {
+  let i=1;
+  while(i<curve.length-1 && value>curve[i][0]) i++;
+  const [a,b]=[curve[i-1],curve[i]];
+  return T.MathUtils.lerp(a[1],b[1],T.MathUtils.clamp((value-a[0])/(b[0]-a[0]),0,1));
+}
+
+export function gameplayJump(clip:T.AnimationClip,hip:T.Vector3) {
+  const tracks=clip.tracks.map(original=>{
+    const track=original.clone();
+    const interpolateTrack=track.InterpolantFactoryMethodLinear();
+    const times=[.30,...Array.from(track.times).filter(time=>time>.3001 && time<1.6199),1.62];
+    const values:number[]=[];
+    for(const time of times) {
+      const pose=Array.from(interpolateTrack.evaluate(time) as Float32Array);
+      if(track.name==='mixamorigHips.position') {
+        pose[0]=hip.x;
+        pose[1]-=interpolate(groundEnvelope,time);
+        pose[2]=hip.z;
+      }
+      values.push(...pose);
+    }
+    track.times=new Float32Array(times.map(time=>interpolate(jumpTimeline,time)));
+    track.values=new Float32Array(values);
+    return track;
+  });
+  return new T.AnimationClip(supplied.jumping,.835,tracks);
+}
+
+function idleClip(root:T.Object3D) {
+  const times=[0,.9,1.8,2.7,3.6];
+  const tracks:T.KeyframeTrack[]=[];
+  const head=root.getObjectByName('mixamorigHead');
+  const spine=root.getObjectByName('mixamorigSpine2');
+  for(const [bone,angles] of [[head,[0,.028,.003,-.022,0]],[spine,[0,-.018,0,.013,0]]] as const) {
+    if(!bone) continue;
+    const values=angles.flatMap(angle=>bone.quaternion.clone()
+      .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),angle)).toArray());
+    tracks.push(new T.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values));
+  }
+  if(spine) {
+    const values=[1,1.012,1.018,1.008,1].flatMap(size=>[spine.scale.x,spine.scale.y*size,spine.scale.z]);
+    tracks.push(new T.VectorKeyframeTrack(spine.name+'.scale',times,values));
+  }
+  return new T.AnimationClip('Idle',3.6,tracks);
+}
+
+export class RigAnimation {
+  private readonly mixer:T.AnimationMixer;
+  private readonly actions=new Map<Locomotion,T.AnimationAction>();
+  private current?:T.AnimationAction;
+  private outgoing?:T.AnimationAction;
+  private blendLeft=0;
+  state:Locomotion='idle';
+  get clip() { return this.current?.getClip().name ?? 'Neutral'; }
+  get rate() { return this.current?.getEffectiveTimeScale() ?? 0; }
+
+  constructor(root:T.Object3D,clips:T.AnimationClip[]) {
+    this.mixer=new T.AnimationMixer(root);
+    const hip=root.getObjectByName('mixamorigHips');
+    const byName=new Map(clips.map(clip=>[clip.name,clip]));
+    const idle=byName.get('Idle')??idleClip(root);
+    this.actions.set('idle',this.mixer.clipAction(idle));
+    for(const state of ['walking','running','jumping'] as const) {
+      const clip=byName.get(supplied[state]);
+      if(!clip) continue;
+      const action=this.mixer.clipAction(state==='jumping'&&hip?gameplayJump(clip,hip.position):clip);
+      if(state==='jumping') {
+        action.setLoop(T.LoopOnce,1);
+        action.clampWhenFinished=true;
+      }
+      this.actions.set(state,action);
+    }
+    const celebration=byName.get('Celebrate');
+    if(celebration) this.actions.set('celebrating',this.mixer.clipAction(celebration));
+  }
+
+  update(speed:number,jumping:boolean,celebrating:boolean,dt:number) {
+    const next=selectLocomotion(this.state,speed,jumping,celebrating&&this.actions.has('celebrating'));
+    const action=this.actions.get(next)??this.actions.get('idle')!;
+    if(this.current!==action) {
+      this.outgoing?.stop();
+      this.outgoing=this.current;
+      this.blendLeft=next==='jumping'?.085:.19;
+      this.outgoing?.fadeOut(this.blendLeft);
+      action.reset().fadeIn(this.blendLeft).play();
+      this.current=action;
+    }
+    this.state=next;
+    if(next==='running'||next==='walking') action.setEffectiveTimeScale(strideRate(next,speed));
+    this.mixer.update(dt);
+    if(this.outgoing) {
+      this.blendLeft-=dt;
+      if(this.blendLeft<=0) {
+        this.outgoing.stop();
+        this.outgoing=undefined;
+      }
+    }
+  }
+}

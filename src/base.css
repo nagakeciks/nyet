@@ -22,7 +22,9 @@ button { cursor: pointer; }
 button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #efae45; outline-offset: 4px; }
 #app { position: relative; isolation: isolate; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; }
 #world, #shade, #panel, #confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
-#world { display: block; touch-action: none; }
+#world { display: block; }
+[data-screen=game] #world { touch-action: none; overscroll-behavior: contain; -webkit-touch-callout: none; user-select: none; }
+body:has([data-screen=game]) { overscroll-behavior: none; }
 #shade { pointer-events: none; background: linear-gradient(90deg,#163624 0%,#193827f5 19%,#1b3928e8 33%,#213c2757 60%,transparent 82%), linear-gradient(0deg,#2442306b 0%,transparent 34%); }
 #panel { display: grid; place-items: center; z-index: 3; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
 [data-screen=game] #panel { display: none; }
