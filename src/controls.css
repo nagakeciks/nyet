@@ -1,0 +1,51 @@
+#hud { display: none; position: absolute; top: var(--safe-top); left: max(14px,env(safe-area-inset-left)); right: max(14px,env(safe-area-inset-right)); align-items: start; gap: 8px; z-index: 2; }
+[data-screen=game] #hud { display: flex; }
+.score, .place { display: flex; align-items: center; gap: 9px; min-height: 55px; padding: 6px 14px 6px 8px; border-radius: 16px; color: #fff8dc; background: #1d412fde; border: 1px solid #e8e6b567; box-shadow: 0 3px #163b2a64; }
+.score div, .place div { display: grid; line-height: 1.1; gap: 4px; }
+.score strong, .place strong { font-weight: 900; font-size: .98rem; white-space: nowrap; }
+.score div span, .place div span { color: #e3dfb8; font-size: .75rem; font-weight: 750; }
+.fruit, .place-leaf { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #ffe098; font-size: 1.11rem; }
+.place-leaf { background: #6fa563; color: #fff6c9; font-size: 1.22rem; }
+.hud-actions { display: flex; gap: 7px; margin-left: auto; }
+#tutorial, #toast { display: none; position: absolute; left: 50%; z-index: 2; width: max-content; max-width: min(350px,83%); transform: translateX(-50%); text-align: center; border-radius: 15px; font-weight: 800; padding: 9px 14px; pointer-events: none; }
+#tutorial { top: calc(var(--safe-top) + 69px); background: #fff4d9ee; color: #2d4c34; border: 1px solid #f9dda0; box-shadow: 0 3px #45564255; }
+#toast { top: calc(var(--safe-top) + 128px); color: #fff0c2; background: #2a4f37ee; border: 1px solid #d3d19b; }
+[data-screen=game] #tutorial:not(:empty), [data-screen=game] #toast.shown { display: block; }
+#controls { display: none; position: absolute; z-index: 2; bottom: max(18px,env(safe-area-inset-bottom)); left: max(15px,env(safe-area-inset-left)); right: max(15px,env(safe-area-inset-right)); justify-content: space-between; align-items: end; pointer-events: none; opacity: var(--control-opacity,.94); --target: clamp(58px,11dvh,76px); --stick: clamp(108px,19dvh,153px); }
+#app[data-control-size=small] #controls { --target: 54px; --stick: 105px; }
+#app[data-control-size=large] #controls { --target: clamp(70px,13dvh,88px); --stick: clamp(135px,24dvh,177px); }
+#app[data-hand=left] #controls { flex-direction: row-reverse; }
+@media (any-pointer: coarse) { [data-screen=game] #controls { display:flex; } }
+#movement, #jump { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#joystick { display: grid; place-items: center; position: relative; width: var(--stick); height: var(--stick); border-radius: 50%; border: 2px solid #fff4cda2; background: #214835a9; box-shadow: inset 0 0 0 5px #a0b88a45,0 4px 0 #16372485; touch-action:none; }
+#stick-axis { border: 2px dashed #d9e3b05c; border-radius: 50%; width: 68%; height: 68%; }
+#knob { position: absolute; width: 43%; height: 43%; border-radius: 50%; background: #ffe08b; border: 2px solid #fff4c5; box-shadow: 0 4px #b09251; pointer-events: none; }
+#dpad { display: none; grid-template-columns: repeat(3,var(--target)); grid-template-rows: repeat(3,var(--target)); gap: 0; }
+[data-scheme=buttons] #dpad { display: grid; }
+[data-scheme=buttons] #joystick { display: none; }
+#dpad button, #jump { min-width: var(--target); min-height: var(--target); border-radius: 17px; border: 2px solid #f2edc2b9; background: #234e37da; box-shadow: 0 3px #163a2a9f; color: #fff3c6; font-weight: 900; touch-action: none; }
+#dpad button.held, #jump:active { background: #e0b851; color: #2e4a35; }
+#up { grid-area: 1 / 2; }
+#leftArrow { grid-area: 2 / 1; }
+#right { grid-area: 2 / 3; }
+#down { grid-area: 3 / 2; }
+#jump { display: grid; line-height: 1.05; place-content: center; gap: 2px; min-width: calc(var(--target) + 12px); min-height: calc(var(--target) + 12px); border-radius: 50%; color: #30472c; background: #ffdc82; border-color: #fff0b5; }
+#jump span { font-size: 1.42rem; }
+#jump b { font-size: .83rem; }
+#confetti { pointer-events: none; z-index: 4; }
+#confetti i { position: absolute; top: -20px; left: var(--left); width: 10px; height: 15px; border-radius: 3px; background: var(--color); animation: confetti 2.45s var(--delay) ease-in both; }
+@keyframes confetti { to { transform: translate(5vw,105dvh) rotate(var(--turn)); } }
+@media (max-width: 570px) {
+  #hud { gap: 5px; }
+  .score, .place { gap: 5px; padding: 5px 7px; min-height: 49px; }
+  .score strong, .place strong { font-size: .85rem; white-space: normal; }
+  .place-leaf { display: none; }
+  .fruit { width: 25px; height: 29px; font-size:.92rem; }
+  .hud-actions { gap: 3px; }
+  .hud-actions .icon-button { width: 48px; height: 48px; border-radius: 13px; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  #controls { --target: 53px; --stick: 106px; }
+  #tutorial { max-width: 265px; font-size: .9rem; }
+  #toast { top: auto; bottom: 19px; }
+}

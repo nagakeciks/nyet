@@ -1,0 +1,170 @@
+import { expect } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
+import { bananas, chest, distance, point, zones } from '../../src/level';
+import type { Point } from '../../src/level';
+import { Navigation } from '../../src/navigation';
+import { makeCollision } from '../../src/scenery-data';
+
+export interface Snapshot {
+  position: Point & {y:number}; velocity:Point; grounded:boolean; collected:string[]; checkpoints:string[];
+  actualMonkey:boolean; screen:string; victory:boolean; fps:number; drawCalls:number; triangles:number; hint:Point[];
+}
+export async function snapshot(page:Page):Promise<Snapshot> {
+  return page.evaluate(()=> (window as unknown as {nyetQA:()=>Snapshot}).nyetQA());
+}
+export async function open(page:Page) {
+  await page.goto('/?qa');
+  await expect(page.getByRole('heading',{name:'Monkey’s Little Adventure'})).toBeVisible({timeout:45_000});
+  expect((await snapshot(page)).actualMonkey).toBe(true);
+}
+export async function begin(page:Page) {
+  await page.getByRole('button',{name:'Start Adventure'}).click();
+  await expect(page.locator('#banana-number')).toHaveText('0 / 60');
+}
+type Drive={ guided?:boolean; steer(dx:number,dz:number,d:number):Promise<void>; release():Promise<void> };
+export function keyboard(page:Page):Drive {
+  let pressed=new Set<string>();
+  async function set(keys:string[]) {
+    const next=new Set(keys);
+    for(const key of pressed) if(!next.has(key)) await page.keyboard.up(key);
+    for(const key of next) if(!pressed.has(key)) await page.keyboard.down(key);
+    pressed=next;
+  }
+  return {
+    guided:true,
+    steer:async(dx,dz)=>{
+      const keys=[];
+      if(Math.abs(dx)>.42*Math.abs(dz)) keys.push(dx>0?'d':'a');
+      if(Math.abs(dz)>.42*Math.abs(dx)) keys.push(dz>0?'s':'w');
+      await set(keys);
+    },
+    release:()=>set([])
+  };
+}
+
+export async function touch(page:Page):Promise<Drive & {session:CDPSession; locations:(x:number,z:number)=>{x:number;y:number;id:number}[]}> {
+  const session=await page.context().newCDPSession(page);
+  const box=await page.locator('#joystick').boundingBox();
+  if(!box) throw new Error('No touch joystick');
+  const x=box.x+box.width/2;
+  const y=box.y+box.height/2;
+  const size=box.width*.36;
+  let held=false;
+  const locations=(dx:number,dz:number)=>[{x:x+dx*size,y:y+dz*size,id:1}];
+  return {
+    session, locations,
+    async steer(dx,dz,d) {
+      const length=Math.hypot(dx,dz);
+      const strength=d<3.4?.45:1;
+      await session.send('Input.dispatchTouchEvent',{
+        type:held?'touchMove':'touchStart',touchPoints:locations(dx/length*strength,dz/length*strength)
+      });
+      held=true;
+    },
+    async release() {
+      if(held) await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      held=false;
+    }
+  };
+}
+
+async function drive(page:Page,controls:Drive,target:Point,tolerance=.84) {
+  const start=Date.now();
+  const origin=(await snapshot(page)).position;
+  const length=distance(origin,target);
+  while(Date.now()-start<14_000) {
+    const state=await snapshot(page);
+    if(state.victory) return;
+    const p=state.position;
+    const d=distance(p,target);
+    if(d<=tolerance) { await controls.release(); return; }
+    let aim=target;
+    if(controls.guided && length>2) {
+      const dx=(target.x-origin.x)/length,dz=(target.z-origin.z)/length;
+      const along=Math.max(0,Math.min(length,(p.x-origin.x)*dx+(p.z-origin.z)*dz+1.8));
+      aim=point(origin.x+dx*along,origin.z+dz*along);
+    }
+    await controls.steer(aim.x-p.x,aim.z-p.z,d);
+    await page.waitForTimeout(67);
+  }
+  throw new Error('Movement stalled toward '+JSON.stringify(target)+' from '+JSON.stringify(await snapshot(page)));
+}
+
+function courseFor(route:Point[],targets:Point[]) {
+  const points:Point[]=[route[0]];
+  for(let i=1;i<route.length;i++) {
+    const a=route[i-1],b=route[i];
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const length=dx*dx+dz*dz;
+    const onLeg=targets.map(t=>({t,k:((t.x-a.x)*dx+(t.z-a.z)*dz)/length})).filter(({t,k})=>
+      k>=0&&k<=1&&distance(t,point(a.x+dx*k,a.z+dz*k))<1e-6
+    );
+    points.push(...onLeg.sort((m,n)=>m.k-n.k).map(item=>item.t),b);
+  }
+  return points;
+}
+const map=makeCollision();
+const nav=new Navigation(p=>map.valid(p));
+const roomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(0,.55),point(0,-.55)].every(n=>map.valid(point(p.x+n.x,p.z+n.z))));
+async function cross(page:Page,controls:Drive,target:Point) {
+  const position=(await snapshot(page)).position;
+  const plan=roomy.path(position,[target])??nav.path(position,[target]);
+  if(!plan) throw new Error('Missing route to '+JSON.stringify(target));
+  for (const p of plan.points) await drive(page,controls,p);
+}
+
+export async function finish(page:Page,controls:Drive,capture?:(label:string)=>Promise<void>) {
+  await begin(page);
+  if(capture) await capture('monkeys-home');
+  await page.getByRole('button',{name:'Hint'}).click();
+  expect((await snapshot(page)).hint.length).toBeGreaterThan(0);
+  for(const zone of zones) {
+    const main=bananas.filter(b=>b.zone===zone.id&&!b.bonus);
+    const bonus=bananas.filter(b=>b.zone===zone.id&&b.bonus);
+    await cross(page,controls,zone.path[0]);
+    for (const p of courseFor(zone.path,main)) {
+      await drive(page,controls,p);
+      const bridgeName=(zone.id==='forest'&&p.x===38)||(zone.id==='garden'&&p.x===-40);
+      if(capture && bridgeName) { await controls.release(); await capture(zone.id+'-bridge'); }
+      if(capture && ((zone.id==='mushroom' && p.x===26)||(zone.id==='forest' && p.x===3)||(zone.id==='village' && p.x===63))) {
+        await controls.release(); await capture(zone.id+'-landmark');
+      }
+    }
+    await controls.release();
+    if(capture) await capture(zone.id);
+    if(zone.id==='village') {
+
+      await controls.release();
+      const locked=await snapshot(page);
+      expect(locked.collected.length).toBeLessThan(60);
+      expect(locked.victory).toBe(false);
+      await expect(page.locator('#toast')).toContainText(/Find \d+ more bananas/);
+      if(capture) await capture('chest');
+
+    }
+    await cross(page,controls,zone.detour[0]);
+    for (const p of courseFor(zone.detour,bonus)) {
+      await drive(page,controls,p);
+      if(capture && zone.id==='garden' && p.x===-49) {
+        await controls.release(); await capture('waterfall-pond-boundary');
+      }
+    }
+  }
+  const collected=new Set((await snapshot(page)).collected);
+  for(const banana of bananas) {
+    if(!collected.has(banana.id)) await cross(page,controls,banana);
+  }
+  await cross(page,controls,chest);
+  await controls.release();
+  await expect(page.getByRole('heading',{name:'Adventure Complete!'})).toBeVisible();
+  const won=await snapshot(page);
+  expect(won.collected).toHaveLength(60);
+  expect(won.checkpoints).toHaveLength(5);
+  expect(won.grounded).toBe(true);
+  expect(won.victory).toBe(true);
+  if(capture) await capture('victory');
+  await page.getByRole('button',{name:'Continue Exploring'}).click();
+  await expect(page.locator('#banana-number')).toHaveText('60 / 60');
+  expect((await snapshot(page)).screen).toBe('game');
+  console.log(JSON.stringify({fps:won.fps,drawCalls:won.drawCalls,triangles:won.triangles}));
+}

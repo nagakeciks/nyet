@@ -1,0 +1,63 @@
+import type { Language } from './persistence';
+const en = {
+  title:'Monkey’s Little Adventure', titleA:'Monkey’s Little', titleB:'Adventure', jungle:'Banana Jungle',
+  intro:'A tiny monkey. A trail of bananas. A whole jungle to explore!',
+  start:'Start Adventure', continue:'Continue Adventure', new:'New Adventure', how:'How to Play', settings:'Settings',
+  foot:'Banana Jungle • World 1', loading:'Getting the jungle ready…', loadingTextures:'Unpacking the monkey’s jungle…',
+  loadError:'The jungle couldn’t load. Check your connection and try again.',
+  webglError:'This browser couldn’t start 3D graphics. Try opening NYET in a browser with WebGL 2.',
+  contextError:'The jungle lost its graphics connection. Your adventure has been saved.',
+  retry:'Try Again', bananas:'Bananas', pause:'Pause', sound:'Sound', hint:'Hint', resume:'Keep Exploring',
+  paused:'Adventure Paused', menu:'Main Menu', restart:'Restart', back:'Back', yes:'Start Again', cancel:'Keep Progress',
+  confirm:'Start a new adventure?', confirmBody:'This will reset your saved bananas and checkpoints.',
+  controls:'Movement Controls', joystick:'Joystick', buttons:'Directional Buttons', size:'Control Size', opacity:'Control Opacity',
+  left:'Left-handed Controls', music:'Music', effects:'Sound Effects', quality:'Graphics', language:'Language', fullscreen:'Toggle Fullscreen',
+  on:'On', off:'Off', small:'Small', medium:'Medium', large:'Large', auto:'Auto', low:'Low', high:'High',
+  install:'Add to Home Screen', installHelp:'On Android, open the browser menu and choose Install app. On iPhone or iPad, choose Share, then Add to Home Screen.',
+  home:'Monkey’s Home', forest:'Banana Forest', mushroom:'Mushroom Trail', garden:'Waterfall Garden', village:'Treasure Village',
+  tutorialMove:'Use the joystick, arrow keys or WASD to move.',
+  tutorialCollect:'Walk into a banana to tuck it away!',
+  tutorialJump:'Press Jump or Space for a little hop. You can walk the whole adventure.',
+  tutorialPath:'Follow the sandy trail to explore the jungle.',
+  tutorialChest:'Collect all 60 bananas to open the treasure chest.',
+  jump:'Jump', up:'Forward', down:'Backwards', leftArrow:'Left', right:'Right',
+  checkpoint:'Checkpoint saved!', zoneDone:'All bananas found in {zone}!',
+  locked:'Find {count} more bananas to open the treasure chest!',
+  hintZone:'Follow the arrow to a banana in {zone}.', hintChest:'Follow the arrow to the treasure chest.',
+  hintDone:'You found every banana. Enjoy the jungle!', hintUnavailable:'Walk a little farther along the trail, then try a hint.',
+  victory:'Adventure Complete!', collected:'60 / 60 Bananas Collected', explored:'Five Jungle Zones Explored',
+  again:'Play Again', explore:'Continue Exploring', offline:'Ready to play offline', rotate:'Turn your device for a wider view.'
+};
+const ms: typeof en = {
+  title:'Pengembaraan Kecil Si Monyet', titleA:'Pengembaraan Kecil', titleB:'Si Monyet', jungle:'Rimba Pisang',
+  intro:'Seekor monyet kecil, denai penuh pisang dan sebuah rimba untuk diterokai!',
+  start:'Mula Pengembaraan', continue:'Sambung Pengembaraan', new:'Pengembaraan Baharu', how:'Cara Bermain', settings:'Tetapan',
+  foot:'Rimba Pisang • Dunia 1', loading:'Sedang menyediakan rimba…', loadingTextures:'Sedang menyiapkan si monyet…',
+  loadError:'Rimba tidak dapat dibuka. Semak sambungan dan cuba lagi.',
+  webglError:'Pelayar ini tidak dapat memulakan grafik 3D. Buka NYET dalam pelayar yang menyokong WebGL 2.',
+  contextError:'Sambungan grafik terputus. Pengembaraan anda telah disimpan.',
+  retry:'Cuba Lagi', bananas:'Pisang', pause:'Jeda', sound:'Bunyi', hint:'Petunjuk', resume:'Teruskan Meneroka',
+  paused:'Pengembaraan Dijeda', menu:'Menu Utama', restart:'Mula Semula', back:'Kembali', yes:'Mula Semula', cancel:'Simpan Kemajuan',
+  confirm:'Mula pengembaraan baharu?', confirmBody:'Pisang dan pusat semak yang disimpan akan ditetapkan semula.',
+  controls:'Kawalan Pergerakan', joystick:'Kayu Ria', buttons:'Butang Arah', size:'Saiz Kawalan', opacity:'Kelegapan Kawalan',
+  left:'Kawalan Tangan Kiri', music:'Muzik', effects:'Kesan Bunyi', quality:'Grafik', language:'Bahasa', fullscreen:'Togol Skrin Penuh',
+  on:'Hidup', off:'Mati', small:'Kecil', medium:'Sederhana', large:'Besar', auto:'Auto', low:'Rendah', high:'Tinggi',
+  install:'Tambah ke Skrin Utama', installHelp:'Pada Android, buka menu pelayar dan pilih Pasang aplikasi. Pada iPhone atau iPad, pilih Kongsi, kemudian Tambah ke Skrin Utama.',
+  home:'Rumah Si Monyet', forest:'Hutan Pisang', mushroom:'Denai Cendawan', garden:'Taman Air Terjun', village:'Kampung Harta Karun',
+  tutorialMove:'Guna kayu ria, kekunci anak panah atau WASD untuk bergerak.',
+  tutorialCollect:'Berjalan ke arah pisang untuk mengambilnya!',
+  tutorialJump:'Tekan Lompat atau Space untuk melompat. Anda boleh berjalan sepanjang pengembaraan.',
+  tutorialPath:'Ikut denai berpasir untuk meneroka rimba.',
+  tutorialChest:'Kumpul kesemua 60 pisang untuk membuka peti harta karun.',
+  jump:'Lompat', up:'Ke Hadapan', down:'Ke Belakang', leftArrow:'Kiri', right:'Kanan',
+  checkpoint:'Pusat semak disimpan!', zoneDone:'Semua pisang di {zone} telah dijumpai!',
+  locked:'Cari {count} lagi pisang untuk membuka peti harta karun!',
+  hintZone:'Ikut anak panah ke pisang di {zone}.', hintChest:'Ikut anak panah ke peti harta karun.',
+  hintDone:'Semua pisang sudah dijumpai. Selamat meneroka!', hintUnavailable:'Berjalan lebih jauh di denai, kemudian cuba minta petunjuk lagi.',
+  victory:'Pengembaraan Selesai!', collected:'60 / 60 Pisang Dikumpul', explored:'Lima Zon Rimba Diterokai',
+  again:'Main Lagi', explore:'Teruskan Meneroka', offline:'Sedia dimainkan di luar talian', rotate:'Putar peranti untuk pandangan lebih luas.'
+};
+export type TextKey=keyof typeof en;
+export function message(language:Language,key:TextKey,values:Record<string,string|number>={}) {
+  return (language==='ms'?ms:en)[key].replace(/\{(\w+)\}/g,(_,name:string)=>String(values[name]??''));
+}

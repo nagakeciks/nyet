@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wrangler/
+.tooling/
+.env*
+.dev.vars*
+*.tmp
+*.log
+test-results/
+playwright-report/
+*.blend[0-9]*
+*.blend
+*.glb
+*.gltf
+*.fbx
