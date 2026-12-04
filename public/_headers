@@ -1,5 +1,5 @@
 /*
-  Permissions-Policy: microphone=(self), on-device-speech-recognition=(self)
+  Permissions-Policy: microphone=(), on-device-speech-recognition=()
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest

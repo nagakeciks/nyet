@@ -4,8 +4,6 @@ import { gameplayJump, selectLocomotion, strideRate, supplied } from '../../src/
 import { Destination } from '../../src/destination';
 import { distance, point } from '../../src/level';
 import { CollisionMap, PlayerMotion, motion } from '../../src/physics';
-import { SpokenMotion, voiceCommand } from '../../src/voice';
-import { BrowserSpeechProvider } from '../../src/voice/browser';
 
 describe('resolved skeletal motion',()=>{
   it('selects supplied gaits, applies hysteresis and scales the stride to speed',()=>{
@@ -61,32 +59,5 @@ describe('automatic destination following',()=>{
     expect(destination.start(from,point(6,0))).toBe(true);
     for(let i=0;i<30;i++) destination.sample(from,.1);
     expect(destination.target).toBeUndefined();
-  });
-});
-
-describe('explicit local speech',()=>{
-  it('maps complete bilingual phrases and limits direction duration',()=>{
-    expect(voiceCommand('Nyet, JALAN ke kiri!')).toBe('left');
-    expect(voiceCommand('Go left')).toBe('left');
-    expect(voiceCommand('Jalan ke belakang')).toBe('back');
-    expect(voiceCommand('Perlahan')).toBe('slow');
-    expect(voiceCommand('Lompat')).toBe('jump');
-    expect(voiceCommand('Wave')).toBeNull();
-    expect(voiceCommand('Do not jump')).toBeNull();
-    const movement=new SpokenMotion();
-    movement.start('left',100);
-    expect(movement.sample(1599)).toEqual(point(-1,0));
-    expect(movement.sample(1600)).toBeNull();
-    movement.start('keep',1600);
-    expect(movement.sample(6599)).toEqual(point(-1,0));
-    expect(movement.sample(6600)).toBeNull();
-    movement.start('slow',7000);
-    expect(movement.sample(7050)).toEqual(point(0,-.36));
-    movement.stop();
-    expect(movement.sample(7070)).toBeNull();
-  });
-  it('leaves recognition unavailable without a verified installed on-device pack',async()=>{
-    const speech=new BrowserSpeechProvider(()=>undefined);
-    expect(await speech.availability('ms-MY')).toBe('unavailable');
   });
 });

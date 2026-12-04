@@ -1,13 +1,25 @@
 import * as T from 'three';
-import type { Point } from './level';
+
 import { ground } from './physics';
 import type { Prop } from './scenery-data';
+import type { FoliagePart } from './camera-obstacles';
 
 export const clay = new T.MeshStandardMaterial({roughness:.89});
 export const sphere = new T.SphereGeometry(1,10,7);
 export const stone = new T.IcosahedronGeometry(1,1);
 export const trunk = new T.CylinderGeometry(.73,1,1,9);
 export const cube = new T.BoxGeometry(1,1,1);
+export const palmTrunk=new T.CylinderGeometry(.28,.47,4.22,9,8);
+{
+  const positions=palmTrunk.getAttribute('position');
+  for(let i=0;i<positions.count;i++) {
+    const t=(positions.getY(i)+2.11)/4.22;
+    const ridge=1+.045*Math.cos(t*8*Math.PI);
+    positions.setX(i,positions.getX(i)*ridge+Math.sin(t*1.9)*.57);
+    positions.setZ(i,positions.getZ(i)*ridge);
+  }
+  palmTrunk.computeVertexNormals();
+}
 export const cap = new T.SphereGeometry(1,16,9,0,Math.PI*2,0,Math.PI/2);
 export const disc = new T.CylinderGeometry(1,1,1,12);
 export const palette = {
@@ -29,23 +41,35 @@ export function mesh(shape: T.BufferGeometry, color: T.ColorRepresentation,
 }
 
 export class Batch {
-  private shapes=new Map<T.BufferGeometry,{matrix: T.Matrix4; color: T.Color}[]>();
+  private shapes=new Map<T.BufferGeometry,{matrix:T.Matrix4;color:T.Color;part?:FoliagePart}[]>();
   add(shape:T.BufferGeometry, color:T.ColorRepresentation, x:number,y:number,z:number,
-    sx:number,sy:number,sz:number, yaw=0, tilt=0, roll=0) {
+    sx:number,sy:number,sz:number, yaw=0, tilt=0, roll=0,part?:FoliagePart) {
     transform.position.set(x,y,z);
     transform.scale.set(sx,sy,sz);
     transform.rotation.set(tilt,yaw,roll,'YXZ');
     transform.updateMatrix();
     const list=this.shapes.get(shape) ?? [];
-    list.push({matrix:transform.matrix.clone(),color:new T.Color(color)});
+    const matrix=transform.matrix.clone();
+    list.push({matrix,color:new T.Color(color),part});
+    part?.include(shape,matrix);
     this.shapes.set(shape,list);
   }
-  emit(parent:T.Object3D) {
+  emit(parent:T.Object3D,material=clay,fadeMaterial=fadeClay) {
     for(const [shape,list] of this.shapes) {
-      const batch=new T.InstancedMesh(shape,clay,list.length);
-      for(let i=0;i<list.length;i++) {
-        batch.setMatrixAt(i,list[i].matrix);
-        batch.setColorAt(i,list[i].color);
+      const opacity=list.some(entry=>entry.part)?
+        new T.InstancedBufferAttribute(new Float32Array(list.length).fill(1),1).setUsage(T.DynamicDrawUsage):undefined;
+      let geometry=shape;
+      if(opacity) {
+        geometry=new T.BufferGeometry();
+        geometry.setIndex(shape.index);
+        for(const [name,attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name,attribute);
+        geometry.setAttribute('sceneryOpacity',opacity);
+      }
+      const batch=new T.InstancedMesh(geometry,opacity?fadeMaterial:material,list.length);
+      for(const [i,{matrix,color,part}] of list.entries()) {
+        batch.setMatrixAt(i,matrix);
+        batch.setColorAt(i,color);
+        if(opacity) part?.bind(opacity,i);
       }
       batch.receiveShadow=true;
       batch.computeBoundingSphere();
@@ -72,12 +96,26 @@ const frond=new T.BufferGeometry();
   frond.setIndex(indices);
   frond.computeVertexNormals();
 }
-export const leavesMaterial=new T.MeshStandardMaterial({vertexColors:false,roughness:.83,side:T.DoubleSide});
+const leavesMaterial=new T.MeshStandardMaterial({roughness:.83,side:T.DoubleSide});
+
+export function foliageMaterial(original:T.MeshStandardMaterial) {
+  const material=original.clone();
+  material.alphaHash=true;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float sceneryOpacity;\nvarying float vSceneryOpacity;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSceneryOpacity=sceneryOpacity;');
+    shader.fragmentShader='varying float vSceneryOpacity;\n'+
+      shader.fragmentShader.replace('#include <alphahash_fragment>','diffuseColor.a *= vSceneryOpacity;\n#include <alphahash_fragment>');
+  };
+  return material;
+}
+
+const fadeClay=foliageMaterial(clay);
+const fadeLeaves=foliageMaterial(leavesMaterial);
 export function palmFronds(color:number) {
   const top=new T.Group();
   for(let i=0;i<8;i++) {
     const leaf=new T.Mesh(frond,leavesMaterial.clone());
-    leaf.material.onBeforeCompile=leavesMaterial.onBeforeCompile;
     leaf.material.color.set(i%3===0?0x8ab958:color);
     leaf.rotation.y=i*Math.PI/4;
     leaf.scale.setScalar(i%3===0?.82:1);
@@ -86,40 +124,29 @@ export function palmFronds(color:number) {
   return top;
 }
 
-export function shadow(batch:Batch,p:Point,radius:number) {
-  batch.add(sphere,0x658f42,p.x,ground(p)+.032,p.z,radius,.028,radius*.71);
-}
-
-export function makeProp(batch:Batch,fronds:Batch,prop:Prop) {
+export function makeProp(batch:Batch,fronds:Batch,prop:Prop,part?:FoliagePart) {
   const {x,z,scale:s,hue,angle}=prop;
   const y=ground(prop);
   const pick=(values:number[])=>values[hue%values.length];
   if (prop.kind==='tree') {
-    shadow(batch,prop,2.3*s);
     batch.add(trunk,0x986240,x,y+1.7*s,z,.46*s,3.4*s,.48*s,angle,0,.11);
     batch.add(trunk,0xaf7548,x-.35*s,y+2.6*s,z,.23*s,1.65*s,.23*s,angle,0,-.7);
-    batch.add(sphere,pick(palette.leaf),x,y+3.9*s,z,2.02*s,1.43*s,1.74*s,angle);
-    batch.add(sphere,pick(palette.palm),x-1.31*s,y+3.46*s,z+.35*s,1.13*s,.93*s,1.21*s,angle);
-    batch.add(sphere,0x87b94e,x+1.05*s,y+4.6*s,z-.28*s,1.06*s,.81*s,1.07*s,angle);
+    batch.add(sphere,pick(palette.leaf),x,y+3.9*s,z,2.02*s,1.43*s,1.74*s,angle,0,0,part);
+    batch.add(sphere,pick(palette.palm),x-1.31*s,y+3.46*s,z+.35*s,1.13*s,.93*s,1.21*s,angle,0,0,part);
+    batch.add(sphere,0x87b94e,x+1.05*s,y+4.6*s,z-.28*s,1.06*s,.81*s,1.07*s,angle,0,0,part);
   }
   if (prop.kind==='palm') {
-    shadow(batch,prop,1.17*s);
-    for(let i=0;i<6;i++) {
-      batch.add(trunk,i%2===0?0xa97042:0xb87e48,x+Math.sin(i*.38)*.57*s,y+(i+.5)*.7*s,z,
-        (.47-i*.027)*s,.8*s,(.47-i*.027)*s,angle,0,-.09);
-    }
+    batch.add(palmTrunk,0xb47a48,x,y+2.06*s,z,s,s,s);
     for(let i=0;i<7;i++) {
-      fronds.add(frond,pick(palette.palm),x+.51*s,y+4.21*s,z,s,s,s,angle+i*Math.PI*2/7);
+      fronds.add(frond,pick(palette.palm),x+Math.sin(5*.38)*.57*s,y+4.11*s,z,s,s,s,angle+i*Math.PI*2/7,0,0,part);
     }
     for(let i=0;i<3;i++) batch.add(sphere,0xce9a46,x+.5*s+(i-1)*.29*s,y+3.91*s,z+.24*s,.24*s,.34*s,.23*s);
   }
   if (prop.kind==='rock') {
-    shadow(batch,prop,.94*s);
     batch.add(stone,pick(palette.rock),x,y+.42*s,z,.98*s,.67*s,.84*s,angle,.13,.09);
     batch.add(sphere,0x8eb358,x-.23*s,y+.85*s,z-.08*s,.57*s,.18*s,.49*s,angle);
   }
   if (prop.kind==='mushroom') {
-    shadow(batch,prop,.82*s);
     batch.add(trunk,0xf7deb4,x,y+.49*s,z,.24*s,.97*s,.25*s,angle,0,.14);
     batch.add(sphere,0xf1c697,x,y+.92*s,z,.83*s,.16*s,.81*s,angle);
     batch.add(cap,pick(palette.mushroom),x,y+.95*s,z,.98*s,.64*s,.94*s,angle);
@@ -132,7 +159,7 @@ export function makeProp(batch:Batch,fronds:Batch,prop:Prop) {
   if (prop.kind==='shrub') {
     for(let i=0;i<4;i++) batch.add(sphere,palette.leaf[(hue+i)%4],
       x+Math.cos(i*1.7)*.61*s,y+(.48+i%2*.29)*s,z+Math.sin(i*1.7)*.49*s,
-      .83*s,.72*s,.71*s,angle);
+      .83*s,.72*s,.71*s,angle,0,0,part);
   }
   if (prop.kind==='flower') {
     batch.add(trunk,0x58994b,x,y+.27*s,z,.045*s,.54*s,.047*s);
@@ -144,7 +171,6 @@ export function makeProp(batch:Batch,fronds:Batch,prop:Prop) {
     batch.add(sphere,0xffdb78,x,y+.6*s,z,.092*s,.066*s,.09*s);
   }
   if (prop.kind==='log') {
-    shadow(batch,prop,1.97*s);
     const groupAngle=angle;
     batch.add(trunk,0x8e5c3d,x,y+.61*s,z,.59*s,3.15*s,.65*s,groupAngle,0,Math.PI/2);
     for(const side of [-1,1]) {
@@ -158,8 +184,5 @@ export function makeProp(batch:Batch,fronds:Batch,prop:Prop) {
 }
 
 export function emitFronds(batch:Batch,parent:T.Object3D) {
-  const group=new T.Group();
-  batch.emit(group);
-  for(const child of group.children) (child as T.Mesh).material=leavesMaterial;
-  parent.add(group);
+  batch.emit(parent,leavesMaterial,fadeLeaves);
 }

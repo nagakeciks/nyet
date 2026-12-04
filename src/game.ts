@@ -2,11 +2,8 @@ import * as T from 'three';
 import { Audio } from './audio';
 import { Character, loadMonkey } from './character';
 import { Input, onWorldTap } from './input';
+import { MovementReference } from './camera';
 import { Destination } from './destination';
-import { SpokenMotion } from './voice';
-import { VoiceCommandManager } from './voice/manager';
-import type { VoiceState } from './voice/manager';
-import type { VoiceCommand } from './voice';
 import { PickupEffects } from './effects';
 import { bananas, chest, distance, point, spawn, totalBananas, zoneAt, zones } from './level';
 import type { BananaSpec, Point } from './level';
@@ -15,7 +12,7 @@ import { Adventure, defaults, newProgress, SaveSystem } from './persistence';
 import type { Progress, Settings } from './persistence';
 import { ground, PlayerMotion } from './physics';
 import { makeCollision } from './scenery-data';
-import { UI, voiceProblems } from './ui';
+import { UI } from './ui';
 import type { Screen } from './ui';
 import { View } from './view';
 import { World } from './world';
@@ -27,12 +24,8 @@ function storage() {
 export class Game {
   private map=makeCollision();
   private readonly destination=new Destination(p=>this.map.valid(p));
-  private readonly spokenMotion=new SpokenMotion();
-  private readonly speech:VoiceCommandManager;
-  private speechPhase:VoiceState['phase']='idle';
+  private readonly movementFrame=new MovementReference();
   private destinationRing?:T.Mesh;
-  private voiceJump=false;
-  private voiceMoving=false;
   private save=new SaveSystem(storage(),p=>this.map.valid(p));
   private settings=this.save.settings();
   private player=new PlayerMotion(this.map);
@@ -54,6 +47,7 @@ export class Game {
   private time=0;
   private activeTime=0;
   private moved=0;
+  private cameraTravel=false;
   private chestNearby=false;
   private chestTutored=false;
   private celebrationUntil=0;
@@ -65,10 +59,9 @@ export class Game {
 
   constructor(root:HTMLElement) {
     this.ui=new UI(root,()=>this.settings,a=>this.command(a),(key,value)=>this.change(key,value));
-    this.audio=new Audio(()=>this.settings,()=>!this.speech?.busy&&(this.state==='menu'||this.state==='game'||this.state==='victory'));
+    this.audio=new Audio(()=>this.settings,()=>this.state==='menu'||this.state==='game'||this.state==='victory');
     this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.state==='game',a=>this.command(a));
     this.input.deadZone=this.settings.deadZone;
-    this.speech=new VoiceCommandManager(status=>this.speechStatus(status),command=>this.spoken(command));
     onWorldTap(this.ui.canvas,()=>this.state==='game',(x,y)=>this.selectDestination(x,y));
     window.addEventListener('blur',()=>this.cancelAutomation(true));
     screen.orientation?.addEventListener('change',()=>this.cancelAutomation(true));
@@ -95,10 +88,9 @@ export class Game {
       screen:this.state, collected:[...this.adventure.ids], checkpoints:[...this.adventure.progress.visited],
       actualMonkey:!!this.character, victory:this.adventure.progress.victory,
       fps:this.seconds?this.frames/this.seconds:0, drawCalls:this.view?.renderer.info.render.calls,
-      triangles:this.view?.renderer.info.render.triangles, quality:this.view?.low?'low':'standard',
+      triangles:this.view?.renderer.info.render.triangles, camera:this.view?.cameraStats,facing:this.player.facing, quality:this.view?.low?'low':'standard',
       hint:this.hint?.points.map(p=>({...p}))??[],
       destination:this.destination.target?{...this.destination.target}:null,
-      voiceMoving:this.voiceMoving, listening:this.speech.busy,
       clips:this.character?.clips??[], clip:this.character?.animation.clip,
       playbackRate:this.character?.animation.rate, limbPose:this.character?.limbPose,
       projectedHeight:this.character&&this.view?
@@ -122,6 +114,8 @@ export class Game {
       this.destinationRing=this.makeDestinationRing();
       this.view.scene.add(this.world.root,this.character.root,this.arrow,this.effects.mesh,this.destinationRing);
       this.view.setDistance(this.settings.camera);
+      this.view.setMode(this.settings.cameraMode);
+      this.view.setObstructions(this.world.cameraObstacles);
       this.view.setQuality(this.settings.quality);
       this.world.language(this.settings.language);
       this.player.setPosition(spawn);
@@ -149,6 +143,7 @@ export class Game {
     this.cancelAutomation(true);
     this.state=screen;
     this.input.reset();
+    this.movementFrame.reset();
     this.ui.show(screen,!!this.save.read());
   }
   private persist() {
@@ -176,7 +171,7 @@ export class Game {
   private command(action:string) {
     if(action==='retry') { location.reload(); return; }
     this.audio.start();
-    if(action!=='voiceListen') this.audio.cue('click');
+    this.audio.cue('click');
     switch(action) {
       case 'pause':
         if(this.state==='game') { this.persist(); this.show('pause'); }
@@ -202,29 +197,11 @@ export class Game {
       case 'settings': case 'how':
         this.panelReturn=this.state;
         this.show(action);
-        if(action==='settings') void this.speech.refresh();
         break;
       case 'back': this.show(this.state==='confirm'?this.screenBeforeConfirm:this.panelReturn); break;
       case 'hint': this.showHint(); break;
+      case 'recenter': this.view?.recenter(); break;
       case 'stopMotion': this.cancelAutomation(); this.player.stop(); break;
-      case 'voiceListen':
-        if(this.settings.voice && this.state==='game') {
-          if(this.speech.busy) this.speech.cancel();
-          else void this.speech.start(this.settings.speechLanguage,this.settings.voiceEngine);
-        }
-        break;
-      case 'voiceDownload':
-        if(this.settings.voice&&this.settings.voiceEngine!=='browser') void this.speech.download();
-        break;
-      case 'voiceBrowserPack':
-        if(this.settings.voice) void this.speech.installBrowser(this.settings.speechLanguage);
-        break;
-      case 'voiceCancel':
-        this.speech.cancel();
-        this.speech.cancelDownload();
-        this.speech.dismiss();
-        break;
-      case 'voiceRemove': void this.speech.remove(); break;
       case 'sound': {
         const enabled=this.settings.music||this.settings.effects;
         if(enabled) {
@@ -244,30 +221,18 @@ export class Game {
 
   private change(key:keyof Settings,value:string) {
     switch(key) {
-      case 'music': case 'effects': case 'leftHanded': case 'tapMove': case 'voice':
+      case 'music': case 'effects': case 'leftHanded': case 'tapMove':
         this.settings[key]=value==='true';
-        if(!this.settings[key]&&(key==='tapMove'||key==='voice')) this.cancelAutomation(true);
-        if(key==='voice') {
-          if(!this.settings.voice) {
-            this.speech.cancelDownload();
-            this.speech.dismiss();
-          } else void this.speech.refresh();
-        }
+        if(key==='tapMove'&&!this.settings.tapMove) this.cancelAutomation(true);
+        break;
+      case 'cameraMode':
+        this.settings.cameraMode=value==='fixed'?'fixed':'smart';
+        this.view?.setMode(this.settings.cameraMode);
+        this.view?.recenter();
         break;
       case 'camera':
         this.settings.camera=value==='close'||value==='wide'?value:'normal';
         this.view?.setDistance(this.settings.camera);
-        break;
-      case 'voiceEngine':
-        this.settings.voiceEngine=value==='browser'||value==='whisper'?value:'auto';
-        this.cancelAutomation(true);
-        if(this.settings.voiceEngine==='browser') this.speech.cancelDownload();
-        this.speech.dismiss();
-        void this.speech.refresh();
-        break;
-      case 'speechLanguage':
-        this.settings.speechLanguage=value==='en-US'?'en-US':'ms-MY';
-        this.cancelAutomation(true);
         break;
       case 'opacity': this.settings.opacity=Number(value)||defaults.opacity; break;
       case 'deadZone': this.settings.deadZone=Number(value)||defaults.deadZone; this.input.deadZone=this.settings.deadZone; break;
@@ -282,15 +247,9 @@ export class Game {
     this.ui.settingsChanged(key==='language');
   }
 
-  private cancelAutomation(resetVoice=false) {
+  private cancelAutomation(stop=false) {
     this.destination.cancel();
-    if(resetVoice) {
-      this.spokenMotion.reset();
-      this.player.stop();
-    }
-    else this.spokenMotion.stop();
-    this.speech.cancel();
-    this.voiceJump=this.voiceMoving=false;
+    if(stop) { this.player.stop(); this.movementFrame.reset(); }
     this.ui.automatic(false);
   }
 
@@ -304,34 +263,6 @@ export class Game {
       return;
     }
     this.ui.automatic(true);
-  }
-
-  private speechStatus(state:VoiceState) {
-    const phase=state.phase;
-    const previous=this.speechPhase;
-    this.speechPhase=phase;
-    this.ui.voiceState(state);
-    this.ui.listening(phase==='listening');
-    if(this.state!=='game'||phase===previous) return;
-    if(phase==='idle'&&(previous==='listening'||previous==='processing')) this.ui.clearToast();
-    if(phase==='listening') this.ui.toast('voiceListening',undefined,3600);
-    if(phase==='processing') this.ui.toast('voiceProcessing',undefined,16000);
-    if(phase==='ready') this.ui.toast('voiceReady',undefined,2600);
-    if(phase==='problem'&&state.problem) this.ui.toast(voiceProblems[state.problem],undefined,3200);
-  }
-
-  private spoken(command:VoiceCommand|null) {
-    if(this.state!=='game'||!this.settings.voice||document.hidden) return;
-    if(!command) {this.ui.toast('voiceUnknown',undefined,2500);return;}
-    this.cancelAutomation();
-    this.ui.toast('voiceAccepted',undefined,1600);
-    switch(command) {
-      case 'help': this.showHint(); break;
-      case 'jump': this.voiceJump=true; break;
-      case 'stop': this.player.stop(); break;
-      case 'turn': this.player.stop(); this.player.facing+=Math.PI; break;
-      default: this.spokenMotion.start(command,performance.now()); this.ui.automatic(true); break;
-    }
   }
 
   private makeDestinationRing() {
@@ -372,15 +303,14 @@ export class Game {
     this.activeTime+=dt;
     const input=this.input.sample();
     if(input.manual) this.cancelAutomation();
-    const voice=this.spokenMotion.sample(performance.now());
-    if(this.voiceMoving && !voice && !input.manual) this.player.stop();
-    this.voiceMoving=!!voice;
-    const move=input.manual?input.move:voice??this.destination.sample(this.player.position,dt)??input.move;
-    const jump=input.jump||this.voiceJump;
-    this.voiceJump=false;
-    this.ui.automatic(!!this.destination.target||this.voiceMoving);
-    this.moved+=Math.hypot(move.x,move.z)*dt;
-    const effect=this.player.update(dt,move,jump);
+    const manual=this.movementFrame.world(input.move,this.view?.yaw??0);
+    const move=input.manual?manual:this.destination.sample(this.player.position,dt)??manual;
+    const target=this.destination.target;
+    this.ui.automatic(!!target);
+    const strength=Math.hypot(move.x,move.z);
+    this.cameraTravel=strength>.06&&(!target||distance(this.player.position,target)>2.3);
+    this.moved+=strength*dt;
+    const effect=this.player.update(dt,move,input.jump);
     if(effect.jumped) this.audio.cue('jump');
     if(effect.landed) this.audio.cue('land');
     const p=this.player.position;
@@ -468,7 +398,11 @@ export class Game {
       }
     }
     this.effects.update(dt,this.view.camera.quaternion);
-    this.view.frame(p,floor,dt,menu,this.character.height,this.player.velocity);
+    const {facing,velocity,grounded}=this.player;
+    const speed=Math.hypot(velocity.x,velocity.z);
+    const inHeading=velocity.x*Math.sin(facing)+velocity.z*Math.cos(facing);
+    const travelling=this.state==='game'&&this.cameraTravel&&grounded&&speed>.8&&inHeading>speed*.73;
+    this.view.frame(p,floor,dt,menu,this.character.height,facing,travelling);
   };
 
   offlineReady() { this.ui.setOffline(); }

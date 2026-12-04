@@ -4,6 +4,7 @@ import { distance, spawn } from '../../src/level';
 
 test('full keyboard adventure, all five checkpoints, and replay',async({page,browserName},info)=>{
   test.skip(browserName!=='webkit','The keyboard playthrough uses WebKit on this Windows host.');
+  await page.addInitScript(()=>localStorage.setItem('nyet.settings.v1',JSON.stringify({cameraMode:'fixed'})));
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.on('console',message=>{if(message.type()==='error') errors.push(message.text());});
@@ -25,6 +26,7 @@ test('full touchscreen adventure with a real touch joystick',async({browser,brow
     await open(page);
     await page.getByRole('button',{name:'Settings'}).click();
     await page.locator('[data-setting=quality]').selectOption('low');
+    await page.locator('[data-setting=cameraMode]').selectOption('fixed');
     await page.locator('[data-setting=controls]').selectOption('joystick');
     await page.getByRole('button',{name:'Back',exact:true}).click();
     await finish(page,await afterStartTouch(page));

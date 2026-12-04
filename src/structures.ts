@@ -85,7 +85,7 @@ export function signposts(parent:T.Group) {
       const arrows=s.dx>0?'➜':s.dx<0?'⬅':'⬆';
       ctx.font='bold 46px system-ui'; ctx.fillText(arrows,333,56);
       const texture=new T.CanvasTexture(canvas); texture.colorSpace=T.SRGBColorSpace;
-      const panel=new T.Mesh(new T.PlaneGeometry(3.35,1.0),new T.MeshBasicMaterial({map:texture,transparent:true,side:T.DoubleSide}));
+      const panel=new T.Mesh(new T.PlaneGeometry(3.35,1.0),new T.MeshBasicMaterial({map:texture,alphaTest:.42,side:T.DoubleSide}));
       panel.position.y=1.95;
       panel.rotation.x=-.17;
       panel.visible=language==='en';

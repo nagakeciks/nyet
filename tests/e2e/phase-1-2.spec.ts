@@ -5,7 +5,7 @@ import { bananas, distance, point } from '../../src/level';
 
 type PhaseSnapshot=Awaited<ReturnType<typeof snapshot>> & {
   clip:string; clips:{name:string;duration:number}[]; limbPose:number[]; playbackRate:number;
-  destination:{x:number;z:number}|null; projectedHeight:number; voiceMoving:boolean;
+  destination:{x:number;z:number}|null; projectedHeight:number;
 };
 const phase=(page:Page)=>snapshot(page) as Promise<PhaseSnapshot>;
 const projection=(page:Page,x:number,z:number,offset=0)=>page.evaluate(({x,z,offset})=>{
@@ -96,9 +96,14 @@ test('phone tap, icon-only controls, and slow analog walking',async({browser,bro
     expect(lead.visible).toBe(true);
     await page.touchscreen.tap(lead.x,lead.y);
     await expect.poll(async()=> distance((await phase(page)).position,point(-71.65,45.85))).toBeLessThan(.55);
+    await expect.poll(async()=> (await phase(page)).destination).toBeNull();
+    await page.getByRole('button',{name:'Recenter Camera'}).tap();
     const fruit=bananas[0];
+    await expect.poll(async()=>{
+      const screen=await projection(page,fruit.x,fruit.z,.82);
+      return screen.visible&&screen.x>42&&screen.x<348;
+    },{timeout:10000}).toBe(true);
     const target=await projection(page,fruit.x,fruit.z,.82);
-    expect(target.visible).toBe(true);
     await page.touchscreen.tap(target.x,target.y);
     await expect(page.locator('#banana-number')).toHaveText('1 / 60',{timeout:12000});
     await expect.poll(async()=> (await phase(page)).destination).toBeNull();
@@ -116,58 +121,6 @@ test('phone tap, icon-only controls, and slow analog walking',async({browser,bro
   } finally { await context.close(); }
 });
 
-type SimulatedWindow=Window & {
-  utter?:(text:string)=>void;
-  packStatus?:string;
-};
-test('voice fails closed and mock local commands use the same movement and jump path',async({page,browserName})=>{
-  test.skip(browserName!=='webkit','Use the accelerated renderer for command timing.');
-  await page.addInitScript(()=>{
-    const state=window as SimulatedWindow;
-    state.packStatus='unavailable';
-    class LocalRecognizer {
-      static async available(options:{processLocally:boolean;langs:string[]}) {
-        if(!options.processLocally || options.langs[0]!=='ms-MY') throw new Error('Non-local request');
-        return state.packStatus;
-      }
-      processLocally=false;
-      onresult?:(event:unknown)=>void;
-      start() {
-        if(!this.processLocally) throw new Error('Remote recognition attempted');
-        state.utter=text=>this.onresult?.({resultIndex:0,results:[{isFinal:true,0:{transcript:text}}]});
-      }
-      abort() { state.utter=undefined; }
-    }
-    Object.defineProperty(window,'SpeechRecognition',{value:LocalRecognizer,configurable:true});
-  });
-  await open(page);
-  await page.getByRole('button',{name:'Settings'}).click();
-  await page.locator('[data-setting=voice]').check();
-  await page.locator('[data-setting=voiceEngine]').selectOption('browser');
-  await page.getByRole('button',{name:'Back',exact:true}).click();
-  await begin(page);
-  const mic=page.getByRole('button',{name:'Speak a Command'});
-  await mic.click();
-  await expect(page.locator('#toast')).toHaveText('On-device speech is unavailable for this language.');
-  await page.evaluate(()=>{(window as SimulatedWindow).packStatus='available';});
-  const say=async(text:string)=>{
-    await mic.click();
-    await expect(mic).toHaveAttribute('aria-pressed','true');
-    await page.evaluate(words=>(window as SimulatedWindow).utter?.(words),text);
-  };
-  await say('Nyet, Jalan ke kanan');
-  await expect.poll(async()=> (await phase(page)).clip).toBe('Running');
-  await page.keyboard.down('a');
-  try { await expect.poll(async()=> (await phase(page)).voiceMoving).toBe(false); }
-  finally { await page.keyboard.up('a'); }
-  await say('Terus');
-  await expect.poll(async()=> (await phase(page)).voiceMoving).toBe(true);
-  await page.getByRole('button',{name:'Stop Movement'}).click();
-  expect((await phase(page)).voiceMoving).toBe(false);
-  await say('Lompat');
-  await expect.poll(async()=> (await phase(page)).clip).toBe('Jump_Over_Obstacle');
-  await expect.poll(async()=> (await phase(page)).grounded).toBe(true);
-});
 
 test('tapping the decorative pond rejects the destination',async({page,browserName})=>{
   test.skip(browserName!=='webkit','Use the accelerated renderer for world picking.');

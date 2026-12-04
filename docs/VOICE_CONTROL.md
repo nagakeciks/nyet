@@ -1,4 +1,6 @@
-# Voice control
+# Voice control from Phase 1.2.1
+
+These instructions document the earlier optional voice release at commit `bdb3aa4`. The current stabilization release omits voice controls.
 
 Voice is off in a fresh profile. Use **Settings → Voice Control** to enable it after reading the microphone privacy note. Choose **Bahasa Melayu** or **English**, then choose a voice engine. The game works with touch, keyboard or tap-to-move while voice is disabled or unavailable.
 

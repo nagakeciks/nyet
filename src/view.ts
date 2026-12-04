@@ -1,6 +1,9 @@
 import * as T from 'three';
-import { clay, leavesMaterial } from './art';
+import { angleDelta, FollowHeading, settleBoom } from './camera';
+import type { CameraMode } from './camera';
+import type { CameraObstacles } from './camera-obstacles';
 import type { Point } from './level';
+import { ground } from './physics';
 import type { CameraDistance, Quality } from './persistence';
 
 type Preset=Exclude<Quality,'auto'>;
@@ -11,7 +14,7 @@ const presets = {
 };
 export class View {
   readonly scene=new T.Scene();
-  readonly camera=new T.PerspectiveCamera(44,1,.15,156);
+  readonly camera=new T.PerspectiveCamera(50,1,.08,156);
   readonly renderer:T.WebGLRenderer;
   private readonly focus=new T.Vector3();
   private readonly destination=new T.Vector3();
@@ -25,8 +28,22 @@ export class View {
   private readonly picker=new T.Raycaster();
   private readonly tap=new T.Vector2();
   private distance:CameraDistance='normal';
-  private readonly cutOrigin=new T.Vector3();
-  private readonly cutTarget=new T.Vector3();
+  private readonly heading=new FollowHeading();
+  private readonly anchor=new T.Vector3();
+  private readonly body=new T.Vector3();
+  private readonly arm=new T.Vector3();
+  private obstacles?:CameraObstacles;
+  private boom=0;
+  private pitch=.43;
+  private orbitOffset=0;
+  get yaw() {
+    return this.heading.mode==='fixed'?0:angleDelta(0,this.heading.yaw+this.orbitOffset);
+  }
+  get cameraStats() {
+    return {yaw:angleDelta(0,this.heading.yaw+this.orbitOffset),headingYaw:this.heading.yaw,mode:this.heading.mode,eye:this.camera.position.toArray(),
+      focus:this.focus.toArray(),boom:this.boom,faded:this.obstacles?.fadedCount??0,
+      checked:this.obstacles?.checked??0,textures:this.renderer.info.memory.textures};
+  }
 
   constructor(canvas:HTMLCanvasElement) {
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});
@@ -50,31 +67,6 @@ export class View {
     this.configure('medium');
     this.resize();
     window.addEventListener('resize',()=>this.resize());
-    this.fadeScenery();
-  }
-
-  private fadeScenery() {
-    const clearSightline:typeof clay.onBeforeCompile=shader=>{
-      shader.uniforms.nyetEye={value:this.cutOrigin};
-      shader.uniforms.nyetFocus={value:this.cutTarget};
-      shader.vertexShader='varying vec3 nyetWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
-        `#include <project_vertex>
-        vec4 nyetPosition=vec4(transformed,1.0);
-        #ifdef USE_INSTANCING
-          nyetPosition=instanceMatrix*nyetPosition;
-        #endif
-        nyetWorld=(modelMatrix*nyetPosition).xyz;`);
-      shader.fragmentShader='uniform vec3 nyetEye;\nuniform vec3 nyetFocus;\nvarying vec3 nyetWorld;\n'+
-        shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
-        vec3 ray=nyetFocus-nyetEye;
-        float d=dot(nyetWorld-nyetEye,ray)/max(dot(ray,ray),.001);
-        float radial=length(nyetWorld-(nyetEye+ray*d));
-        float radius=mix(2.7,1.02,clamp(d,0.0,1.0));
-        float feather=smoothstep(radius-.13,radius,radial);
-        if(d>-.07 && d<.925 && nyetWorld.y>1.45 && feather<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)) discard;`);
-    };
-    clay.onBeforeCompile=clearSightline;
-    leavesMaterial.onBeforeCompile=clearSightline;
   }
 
   private resize() {
@@ -116,7 +108,16 @@ export class View {
   }
 
   get low() { return this.selected==='low'; }
-  snap() { this.first=true; }
+  snap() {
+    this.first=true;
+    this.pitch=.43;
+    this.orbitOffset=0;
+    this.heading.reset();
+  }
+
+  setObstructions(obstacles:CameraObstacles) { this.obstacles=obstacles; }
+  setMode(mode:CameraMode) { this.heading.mode=mode; }
+  recenter() { this.heading.recenter(); }
 
   setDistance(distance:CameraDistance) { this.distance=distance; }
 
@@ -142,27 +143,87 @@ export class View {
     return { x:box.left+(p.x+1)*box.width/2, y:box.top+(1-p.y)*box.height/2, visible:Math.abs(p.x)<1&&Math.abs(p.y)<1&&Math.abs(p.z)<1 };
   }
 
-  frame(p:Point & { y:number },floor:number,dt:number,menu:boolean,height=2.27,velocity?:Point) {
+  private orbit(yaw:number,pitch:number,distance:number,height:number) {
+    const horizontal=Math.cos(pitch)*distance;
+    this.destination.set(this.anchor.x+Math.sin(yaw)*horizontal,
+      this.anchor.y+height*.76+Math.sin(pitch)*distance,
+      this.anchor.z+Math.cos(yaw)*horizontal);
+    this.destination.y=Math.max(this.destination.y,ground(this.destination)+.33);
+  }
+
+  private follow(p:Point & {y:number},floor:number,dt:number,portrait:boolean,height:number,facing:number,travelling:boolean) {
+    this.heading.update(facing,travelling,dt);
+    const yaw=this.heading.yaw;
+    const blend=this.first?1:1-Math.exp(-dt*11);
+    this.anchor.x+=(p.x-this.anchor.x)*blend;
+    this.anchor.z+=(p.z-this.anchor.z)*blend;
+    this.anchor.y+=(floor+Math.max(0,p.y-floor)*.23-this.anchor.y)*(this.first?1:1-Math.exp(-dt*5.5));
+    this.body.set(p.x,p.y+height*.59,p.z);
+    const nominal=height*({close:3.10,normal:3.57,wide:4.24}[this.distance]+(portrait?-.14:0));
+    const normalPitch=.43;
+    this.orbit(yaw,normalPitch,nominal,height);
+    const nominalClear=this.obstacles?.clearance(this.body,this.destination)??this.body.distanceTo(this.destination);
+    let preferred=normalPitch;
+    let offset=0;
+    if(this.obstacles&&nominalClear<height*2.46) {
+      let best=nominalClear;
+      const side=this.orbitOffset<0?-1:1;
+      for(const angle of [.42*side,-.42*side,.69*side,-.69*side]) {
+        this.orbit(yaw+angle,normalPitch,nominal,height);
+        const available=this.obstacles.clearance(this.body,this.destination);
+        if(available>best+.36) { best=available; offset=angle; }
+        if(best>=height*2.75) break;
+      }
+      if(best<height*2.14) {
+        const raisedPitch=.86;
+        this.orbit(yaw+offset,raisedPitch,nominal,height);
+        if(this.obstacles.clearance(this.body,this.destination)>best+.28) preferred=raisedPitch;
+      }
+    }
+    const shift=this.first?1:1-Math.exp(-dt*6);
+    this.pitch+=(preferred-this.pitch)*shift;
+    this.orbitOffset+=(offset-this.orbitOffset)*shift;
+    this.orbit(yaw+this.orbitOffset,this.pitch,nominal,height);
+    this.arm.subVectors(this.destination,this.body);
+    const length=this.arm.length();
+    let clear=this.pitch===normalPitch&&this.orbitOffset===0?nominalClear:
+      this.obstacles?.clearance(this.body,this.destination)??length;
+    const foliage=this.obstacles?.firstFoliage(this.body,this.destination)??length;
+    // Keep the framing when a nearby crown is too close to move inside comfortably.
+    if(foliage+.12<length&&foliage>height*2.05) clear=Math.min(clear,foliage-.29);
+    clear=Math.max(.13,clear);
+    this.boom=settleBoom(this.boom,clear,dt,this.first);
+    this.camera.position.copy(this.body).addScaledVector(this.arm,this.boom/Math.max(length,.01));
+    this.obstacles?.updateFading(this.body,this.camera.position,height*.19,dt);
+    const comfort=Math.max(0,Math.min(1,(this.boom/height-1.28)/1.39));
+    const ahead=height*(portrait?.48:.79)*comfort;
+    this.target.set(this.anchor.x-Math.sin(yaw)*ahead,this.anchor.y+height*(.59+.19*comfort),this.anchor.z-Math.cos(yaw)*ahead);
+    return 12*(1-comfort);
+  }
+
+  frame(p:Point & { y:number },floor:number,dt:number,menu:boolean,height=2.27,facing=Math.PI,travelling=false) {
     const portrait=this.size.h>this.size.w;
-    this.camera.fov=menu?(portrait?49:46):(portrait?53:49);
+    let fov=menu?(portrait?49:46):(portrait?53:50);
     if(menu) {
       this.destination.set(p.x+2.9,floor+(portrait?4.05:3.35),p.z+(portrait?9.1:7.8));
-      this.target.set(p.x+(portrait?.16:-3.06),floor+(portrait?.31:1.25),p.z-2.7);
-    } else {
-      const distance=height*({close:2.94,normal:3.47,wide:4.25}[this.distance]+(portrait?.41:0));
-      const tilt=.49;
-      const lookX=(velocity?.x??0)*.065;
-      const lookZ=(velocity?.z??0)*.065;
-      this.destination.set(p.x,floor+height*.76+Math.sin(tilt)*distance,p.z+Math.cos(tilt)*distance);
-      this.target.set(p.x+lookX+(portrait?.23:0),floor+height*.77,p.z-height*(portrait?.64:.97)+lookZ);
+      this.body.set(p.x,p.y+height*.59,p.z);
+      this.arm.subVectors(this.destination,this.body);
+      const distance=this.arm.length();
+      const solid=this.obstacles?.clearance(this.body,this.destination)??distance;
+      const foliage=this.obstacles?.firstFoliage(this.body,this.destination)??distance;
+      const clear=foliage>height*1.9&&foliage<distance?Math.min(solid,foliage-.31):solid;
+      const scale=Math.max(.2,clear/distance);
+      this.destination.copy(this.body).addScaledVector(this.arm,scale);
+      this.target.set(p.x+(portrait?.16:-3.06)*scale,floor+(portrait?.31:1.25),p.z-2.7*scale);
+      this.camera.position.lerp(this.destination,this.first?1:1-Math.exp(-dt*4.4));
+      this.obstacles?.updateFading(this.body,this.camera.position,height*.19,dt);
+    } else fov+=this.follow(p,floor,dt,portrait,height,facing,travelling);
+    if(this.camera.fov!==fov) {
+      this.camera.fov=fov;
+      this.camera.updateProjectionMatrix();
     }
-    const blend=this.first?1:1-Math.exp(-dt*(menu?4.4:8));
-    this.camera.position.lerp(this.destination,blend);
-    this.focus.lerp(this.target,blend);
-    this.camera.updateProjectionMatrix();
+    this.focus.lerp(this.target,this.first?1:1-Math.exp(-dt*8));
     this.camera.lookAt(this.focus);
-    this.cutOrigin.copy(this.camera.position);
-    this.cutTarget.set(p.x,p.y+height*.56,p.z);
     this.first=false;
     this.sun.position.set(p.x-8,floor+14,p.z+6);
     this.sun.target.position.set(p.x,floor,p.z);

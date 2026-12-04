@@ -44,8 +44,20 @@ export class Character {
     const scale=this.height/(box.max.y-box.min.y);
     object.scale.setScalar(scale);
     object.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
+    const characterMaterials=new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>();
     object.traverse(child=>{
       if(!(child instanceof T.SkinnedMesh)) return;
+      if(child.material instanceof T.MeshStandardMaterial) {
+        const source=child.material;
+        let material=characterMaterials.get(source);
+        if(!material) {
+          material=source.clone();
+          material.emissive.set(0xffeddc);
+          material.emissiveIntensity=.027;
+          characterMaterials.set(source,material);
+        }
+        child.material=material;
+      }
       child.castShadow=true;
       child.receiveShadow=true;
       // The jumping pose can extend past the rest-pose skin bounds.
