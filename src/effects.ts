@@ -24,14 +24,15 @@ export class PickupEffects {
     this.mesh.renderOrder=3;
   }
 
-  pickup(p:Point,low:boolean,floor=ground(p)) {
+  pickup(p:Point,low:boolean,floor=ground(p),colour?:string) {
+    const tint=colour?new T.Color(colour):undefined;
     for(let i=0;i<(low?4:8);i++) {
       if(this.sparks.length>=capacity) this.sparks.shift();
       const angle=this.random()*Math.PI*2;
       const spread=.82+this.random()*1.49;
       this.sparks.push({
         x:p.x,y:floor+.88,z:p.z,dx:Math.cos(angle)*spread,dz:Math.sin(angle)*spread,
-        dy:1+this.random()*2.1,age:0,tint:this.colours[i%this.colours.length]
+        dy:1+this.random()*2.1,age:0,tint:tint&&i%3!==0?tint:this.colours[i%this.colours.length]
       });
     }
   }

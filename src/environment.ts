@@ -9,6 +9,7 @@ export interface Environment {
   cameraObstacles:CameraObstacles;
   collectibles:Map<string,T.Group>;
   language:(id:string)=>void;
+  restoreRainbow?:(amount:number)=>void;
   update:(time:number,p:Point,collected:Set<string>,low:boolean)=>void;
 }
 export function updateCollectibles(items:BananaSpec[],objects:Map<string,T.Group>,height:(p:Point)=>number,

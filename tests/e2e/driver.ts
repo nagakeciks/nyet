@@ -3,13 +3,14 @@ import type { CDPSession, Page } from '@playwright/test';
 import { bananas, picnic, distance, point, zones } from '../../src/level';
 import type { Point } from '../../src/level';
 import { Navigation } from '../../src/navigation';
+import { makeIslandCollision } from '../../src/island';
 import { makeBeachCollision } from '../../src/beach';
 import { makeCollision } from '../../src/scenery-data';
 
 export interface Snapshot {
   position: Point & {y:number}; velocity:Point; grounded:boolean; collected:string[]; checkpoints:string[];
   actualMonkey:boolean; screen:string; victory:boolean; fps:number; drawCalls:number; triangles:number; hint:Point[];
-  world:'jungle'|'beach'; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
+  world:'jungle'|'beach'|'island'; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
   castle:number; unlocked:string[]; camera:{yaw:number};
 }
 export async function snapshot(page:Page):Promise<Snapshot> {
@@ -113,9 +114,13 @@ const roomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(0,.55
 const beach=makeBeachCollision();
 const beachNav=new Navigation(p=>beach.valid(p));
 const beachRoomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(0,.55),point(0,-.55)].every(n=>beach.valid(point(p.x+n.x,p.z+n.z))));
+const island=makeIslandCollision();
+const islandNav=new Navigation(p=>island.valid(p));
+const islandRoomy=new Navigation(p=>island.valid(p,1.03));
 export async function cross(page:Page,controls:Drive,target:Point) {
   const {world,position}=await snapshot(page);
-  const plan=world==='beach'?beachRoomy.path(position,[target])??beachNav.path(position,[target]):
+  const plan=world==='island'?islandRoomy.path(position,[target])??islandNav.path(position,[target]):
+    world==='beach'?beachRoomy.path(position,[target])??beachNav.path(position,[target]):
     roomy.path(position,[target])??nav.path(position,[target]);
   if(!plan) throw new Error('Missing route to '+JSON.stringify(target));
   for (const p of plan.points) await drive(page,controls,p);

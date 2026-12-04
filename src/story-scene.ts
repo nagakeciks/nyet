@@ -5,6 +5,8 @@ import type { WorldDefinition } from './adventures';
 import type { Cinematic } from './cinematic';
 import type { Point } from './level';
 import { castlePoint } from './beach';
+import { rainbowSky, stripes } from './island';
+import { rainbowBand, rainbowPiece } from './rainbow-visuals';
 import { cube, disc, mesh, trunk } from './art';
 import { banana } from './objects';
 import { coconut } from './coconut';
@@ -102,6 +104,7 @@ export class StoryScene {
   private readonly anchors:Point[];
   private readonly props=new T.Group();
   private readonly stages:T.Group[]=[];
+  private readonly colours:T.Group[]=[];
   private readonly center:Point;
   private previous?:string;
   private start?:Point;
@@ -124,7 +127,7 @@ export class StoryScene {
       const bananas=basket();
       this.place(bananas,this.at(.1,.15));
       this.props.add(bananas);
-    } else {
+    } else if(definition.ending==='sandcastle') {
       this.stages=castle();
       const harvest=basket(true);
       this.place(harvest,this.at(-1.25,1.55));
@@ -138,6 +141,10 @@ export class StoryScene {
         this.props.add(mesh(disc,0xecc38b,[.7,.23,.62],[p.x-.62,ground(p)+.09,p.z+.42]));
       }
     }
+    if(definition.ending==='rainbow') {
+      this.colours=stripes.map((_,i)=>rainbowPiece(i));
+      this.props.add(...this.colours);
+    }
     this.inactive(0,false);
   }
 
@@ -149,6 +156,7 @@ export class StoryScene {
     if(this.root.visible!==nearby) this.root.visible=nearby;
     if(!nearby) return;
     this.stages.forEach((group,i)=>group.visible=finished||i===0);
+    for(const piece of this.colours) piece.visible=false;
     this.anchors.forEach((p,i)=>this.cast[i+1].story(p,this.ground(p),yawTo(p,this.center),'stand',undefined,dt));
   }
 
@@ -161,6 +169,7 @@ export class StoryScene {
 
   update(timeline:Cinematic,dt:number) {
     this.root.visible=true;
+    if(this.definition.ending==='rainbow') {this.restoreTheRainbow(timeline,dt);return;}
     const beat=timeline.beat,progress=timeline.fraction,picnic=this.definition.ending==='picnic';
     const seated=picnic&&['seating','eating','celebrating','complete'].includes(beat);
     const working=!picnic&&['preparing','building','growing','celebrating','complete'].includes(beat);
@@ -219,6 +228,40 @@ export class StoryScene {
     const lift=sharingPicnic?2.98:working?3.8:seated?2.82:3.85;
     const back=sharingPicnic?7.1:working?10.5:seated?9.15:9.4;
     this.eye.set(center.x+side,focusY+lift,center.z+back);
+  }
+
+  private restoreTheRainbow(timeline:Cinematic,dt:number) {
+    const beat=timeline.beat,progress=timeline.fraction,floor=this.ground(this.center);
+    this.changedShot=this.previous!==beat;
+    this.previous=beat;
+    const celebration=beat==='celebrating'||beat==='complete';
+    const wide=beat==='restoring'||beat==='brightening'||celebration;
+    for(const [i,character] of this.cast.entries()) {
+      const start=this.start??this.approach;
+      const actor=i?this.anchors[i-1]:beat==='arrival'?
+        {x:lerp(start.x,this.approach.x,progress),z:lerp(start.z,this.approach.z,progress)}:this.approach;
+      const look=celebration?this.at(0,15):beat==='arrival'&&i===0?this.approach:rainbowSky;
+      const walking=beat==='arrival'&&i===0&&Math.hypot(start.x-this.approach.x,start.z-this.approach.z)>.15;
+      character.story(actor,this.ground(actor),yawTo(actor,look),celebration?'cheer':walking?'walk':'stand',undefined,dt,.96+i*.035);
+    }
+    for(const [i,piece] of this.colours.entries()) {
+      const gather=beat==='gathering';
+      const move=beat==='restoring'?T.MathUtils.smoothstep(progress,i*.055,.60+i*.055):0;
+      piece.visible=(gather||beat==='restoring')&&move<.995;
+      if(!piece.visible) continue;
+      const angle=i*Math.PI*2/this.colours.length+(gather?progress*Math.PI*.64:Math.PI*.64);
+      const endAngle=Math.PI*.5+(i-3)*.16;
+      const r=rainbowBand(i)-.33;
+      const scale=(gather?T.MathUtils.smoothstep(progress,.045*i,.18+.045*i):1)*(1-move*.48);
+      piece.position.set(lerp(this.center.x+Math.sin(angle)*3.4,rainbowSky.x+Math.cos(endAngle)*r,move),
+        lerp(floor+2.75+Math.sin(angle*2)*.32,this.ground(rainbowSky)+1.15+Math.sin(endAngle)*r,move),
+        lerp(this.center.z+Math.cos(angle)*2.45,rainbowSky.z,move));
+      piece.rotation.y=(gather?progress*2.2:2.2)*(1-move);
+      piece.scale.setScalar(scale);
+    }
+    const side=wide?(celebration?2.2:lerp(5.2,2.5,progress)):beat==='arrival'?3.1:-2.6;
+    this.eye.set(this.center.x+side,floor+(wide?8.2:4.4),this.center.z+(wide?21.6:10.2));
+    this.focus.set(this.center.x,floor+(wide?4.9:beat==='gathering'?2.15:1.27),this.center.z+(wide?-5.7:0));
   }
 
   restore() {

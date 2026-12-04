@@ -1,5 +1,6 @@
 export interface Point { x: number; z: number }
-export type ZoneId = 'home' | 'forest' | 'mushroom' | 'garden' | 'village' | 'arrival' | 'cove' | 'coconut' | 'crab' | 'sandcastle';
+export type ZoneId = 'home' | 'forest' | 'mushroom' | 'garden' | 'village' | 'arrival' | 'cove' | 'coconut' | 'crab' | 'sandcastle'
+  | 'redGarden' | 'pumpkinPatch' | 'sunflowerMeadow' | 'giantGrove' | 'waterfallLagoon' | 'crystalCave' | 'violetField' | 'rainbowHill';
 export interface Zone {
   id: ZoneId;
   path: Point[];

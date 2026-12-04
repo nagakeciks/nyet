@@ -10,6 +10,8 @@ import { Cinematic } from './cinematic';
 import { Destination } from './destination';
 import { PickupEffects } from './effects';
 import { disposeScenery } from './environment';
+import { stripeById } from './island';
+import { adventureText } from './locale';
 import type { Environment } from './environment';
 import { Input, onWorldTap } from './input';
 import type { MovementSource } from './input';
@@ -28,7 +30,7 @@ import { World } from './world';
 
 function storage() { try {return window.localStorage;} catch {return null;} }
 export class Game {
-  private readonly maps={jungle:adventures.jungle.collision(),beach:adventures.beach.collision()};
+  private readonly maps={jungle:adventures.jungle.collision(),beach:adventures.beach.collision(),island:adventures.island.collision()};
   private worldId:WorldId='jungle';
   private get definition() { return adventures[this.worldId]; }
   private get map() { return this.maps[this.worldId]; }
@@ -166,7 +168,8 @@ export class Game {
     try {
       if(!this.world||this.worldId!==id) {
         this.show('loading');this.ui.loading(.92);
-        const EnvironmentClass=id==='beach'?(await import('./beach-world')).BeachWorld:World;
+        const EnvironmentClass=id==='island'?(await import('./island-world')).IslandWorld:
+          id==='beach'?(await import('./beach-world')).BeachWorld:World;
         const next=new EnvironmentClass();
         this.storyScene?.dispose();
         this.noah?.dispose();
@@ -181,7 +184,7 @@ export class Game {
         this.storyScene=new StoryScene(this.definition,this.model,this.character,this.map.height,p=>this.map.valid(p));
         this.view.scene.add(next.root,this.storyScene.root);
         this.view.setObstructions(next.cameraObstacles);
-        this.view.setLandscape(id==='beach',this.map.height);
+        this.view.setLandscape(id,this.map.height);
       }
       this.world.language(this.settings.language);
       this.refreshWorlds();
@@ -243,6 +246,7 @@ export class Game {
     this.cinematic=undefined;this.storyScene?.restore();
     this.adventure=new Adventure(progress,this.definition);
     this.ui.adventureMap.sync(this.adventure.ids);
+    this.syncRainbow();
     this.player.setPosition(progress.position);
     this.player.facing=Math.PI;
     this.view?.snap();
@@ -308,8 +312,11 @@ export class Game {
         break;
       case 'worlds':
         this.persist();this.mapReturn=this.state;this.refreshWorlds();this.show('worlds');break;
-      case 'next':
-        this.landscape.request();void this.openWorld('beach',true);break;
+      case 'next': {
+        const next=worldIds.find(id=>adventures[id].prerequisite===this.worldId);
+        if(next) {this.landscape.request();void this.openWorld(next,true);}
+        break;
+      }
       case 'continue':
         this.landscape.request();void this.openWorld(this.save.last(),true);break;
       case 'new': case 'restart':
@@ -400,35 +407,42 @@ export class Game {
   }
   private showHint() {
     if(!this.canMove()) return;
-    const beach=this.worldId==='beach';
-    if(this.adventure.progress.storyComplete) {this.ui.toast(beach?'coconutsDone':'hintDone');return;}
+    const copy=adventureText[this.worldId];
+    if(this.adventure.progress.storyComplete) {this.ui.toast(copy.done);return;}
     this.nav??=new Navigation(p=>this.map.valid(p));
     const targets=this.definition.items.filter(b=>!this.adventure.ids.has(b.id));
     const route=this.nav.path<Point>(this.player.position,targets.length?targets:[this.definition.destination]);
     if(!route) {this.ui.toast('hintUnavailable');return;}
     this.hint=route;
     this.ui.adventureMap.highlight('id' in route.target?String(route.target.id):undefined);
-    if(!targets.length) this.ui.toast(beach?'bayHint':'hintPicnic');
-    else this.ui.toast(beach?'coconutHint':'hintZone',{zone:this.ui.t((route.target as BananaSpec).zone)});
+    if(!targets.length) this.ui.toast(copy.goalHint);
+    else this.ui.toast(copy.itemHint,{zone:this.ui.t((route.target as BananaSpec).zone)});
   }
   private zoneTotal(id:BananaSpec['zone']) {
-    const zone=this.definition.zones.find(region=>region.id===id)!;
-    return zone.mainBananas+zone.bonusBananas;
+    return this.definition.items.filter(item=>item.zone===id).length;
   }
   private updateLocation() {
     const zone=adventureZone(this.definition,this.player.position).id;
     this.ui.location(zone,this.adventure.ids.size,this.adventure.zoneCount(zone),this.zoneTotal(zone));
+  }
+  private syncRainbow() {
+    if(this.worldId!=='island') return;
+    const restored=this.adventure.progress.storyComplete===true;
+    this.world?.restoreRainbow?.(restored?1:0);
+    this.ui.stripeProgress(this.adventure.ids,restored);
   }
   private startStory() {
     if(!this.storyScene) return;
     if(this.state!=='victory') this.gameplayYaw=this.view?.yaw??0;
     this.storyScene.begin(this.player.position);
     this.cinematic=new Cinematic(this.definition.ending);
+    this.world?.restoreRainbow?.(0);
     this.hint=undefined;this.ui.adventureMap.highlight();this.ui.story('arrival');this.show('story');this.movementSource='cinematic';
   }
   private finishStory() {
     if(this.state!=='story'||!this.cinematic) return;
     if(this.adventure.win()) this.persist();
+    this.syncRainbow();
     this.audio.cue('victory');
     this.refreshWorlds();this.ui.burst();this.show('victory');
   }
@@ -449,34 +463,44 @@ export class Game {
     if(effect.jumped) this.audio.cue('jump');
     if(effect.landed) this.audio.cue('land');
     const p=this.player.position;
-    const beach=this.worldId==='beach';
+    const copy=adventureText[this.worldId];
     for(const item of this.adventure.collectNear(p)) {
       this.ui.adventureMap.collect(item.id,this.adventure.remaining);
       if(this.hint?.target===item) this.hint=undefined;
-      this.audio.cue('collect');this.effects.pickup(item,this.view?.low??false,this.map.height(item));
-      if(this.adventure.zoneCount(item.zone)===this.zoneTotal(item.zone)) {
-        this.audio.cue('zone');this.ui.toast(beach?'coconutZone':'zoneDone',{zone:this.ui.t(item.zone)});
+      const stripe=stripeById.get(item.id);
+      this.audio.cue(stripe?'stripe':'collect');
+      this.effects.pickup(item,this.view?.low??false,this.map.height(item),stripe?.colour);
+      if(stripe) {
+        this.ui.stripeProgress(this.adventure.ids,false);
+        this.ui.toast('stripeFound',{colour:this.ui.t(stripe.name)});
+        this.celebrationUntil=this.time+.9;
+      } else if(this.adventure.zoneCount(item.zone)===this.zoneTotal(item.zone)) {
+        this.audio.cue('zone');this.ui.toast(copy.zoneDone,{zone:this.ui.t(item.zone)});
         this.celebrationUntil=this.time+1.12;
       }
-      if(this.adventure.remaining===0) {this.showHint();this.ui.toast(beach?'beachReady':'jungleReady',undefined,5400);}
+      if(this.adventure.remaining===0) {
+        this.showHint();
+        this.ui.toast(copy.ready,undefined,5400);
+      }
       this.persist();
     }
     for(const zone of this.definition.zones) {
       if(distance(p,zone.checkpoint)<3.7&&this.adventure.checkpoint(zone.id)) {
-        this.persist();this.audio.cue('checkpoint');this.ui.toast('checkpoint',undefined,2000);
+        this.persist();this.audio.cue('checkpoint');
+        if(this.worldId!=='island') this.ui.toast('checkpoint',undefined,2000);
       }
     }
     this.updateLocation();
     if(this.activeTime<21&&!this.adventure.progress.storyComplete) {
-      this.ui.teach(this.moved<.7?'tutorialMove':this.adventure.ids.size===0?(beach?'beachCollect':'tutorialCollect'):
-        this.activeTime<12?'tutorialJump':'tutorialPath');
+      this.ui.teach(this.moved<.7?'tutorialMove':this.adventure.ids.size===0?copy.collect:
+        this.activeTime<12?'tutorialJump':copy.path);
     } else this.ui.teach(undefined);
     const nearby=distance(p,this.definition.destination)<2.55;
     if(nearby&&!this.endingNearby&&this.adventure.remaining>0)
-      this.ui.toast(beach?'coconutsLeft':'locked',{count:this.adventure.remaining},5800);
+      this.ui.toast(copy.gate,{count:this.adventure.remaining},5800);
     this.endingNearby=nearby;
     this.ui.setInteraction(nearby&&this.adventure.remaining===0?
-      this.adventure.progress.storyComplete?'replayStory':beach?'buildCastle':'share':undefined);
+      this.adventure.progress.storyComplete?'replayStory':copy.interact:undefined);
     if(this.hint&&this.hint.points.length>1&&distance(p,this.hint.points[0])<.92) this.hint.points.shift();
   }
 
@@ -512,9 +536,13 @@ export class Game {
         if(this.cinematic.beat==='complete') this.finishStory();
         else {
           this.ui.story(this.cinematic.beat);
-          if(['welcome','sharing','building','celebrating'].includes(this.cinematic.beat)) this.audio.cue('zone');
+          if(this.cinematic.beat==='restoring') this.audio.cue('rainbow');
+          else if(['welcome','sharing','building','celebrating'].includes(this.cinematic.beat)) this.audio.cue('zone');
         }
       }
+      const beat=this.cinematic.beat;
+      this.world.restoreRainbow?.(beat==='restoring'?this.cinematic.fraction:
+        ['brightening','celebrating','complete'].includes(beat)?1:0);
       this.storyScene.update(this.cinematic,this.state==='story'?dt:0);
       this.view.cinematic(this.storyScene.eye,this.storyScene.focus,dt,this.storyScene.changedShot);
       return;

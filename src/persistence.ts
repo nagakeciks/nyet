@@ -1,6 +1,6 @@
 import { distance } from './level';
 import { legacyBeachItems } from './beach';
-import { adventures, isWorld } from './adventures';
+import { adventures, isWorld, worldIds } from './adventures';
 import type { WorldDefinition, WorldId } from './adventures';
 import type { Point, ZoneId } from './level';
 import { motion } from './physics';
@@ -73,13 +73,12 @@ export class SaveSystem {
       const raw=JSON.parse(original??'null') as Partial<Campaign>|null;
       if(raw?.version===2) {
         const data=freshCampaign();
-        const jungle=this.validate(raw.worlds?.jungle??null,'jungle');
-        const beach=this.validate(raw.worlds?.beach??null,'beach');
-        if(jungle) data.worlds.jungle=jungle;
-        if(beach) data.worlds.beach=beach;
-        if(jungle?.storyComplete||raw.completed?.jungle===true) data.completed.jungle=true;
-        if(beach?.storyComplete||raw.completed?.beach===true) data.completed.beach=true;
-        if(isWorld(raw.lastWorld)&&(raw.lastWorld==='jungle'||data.completed.jungle)) data.lastWorld=raw.lastWorld;
+        for(const world of worldIds) {
+          const progress=this.validate(raw.worlds?.[world]??null,world);
+          if(progress) data.worlds[world]=progress;
+          if(progress?.storyComplete||raw.completed?.[world]===true) data.completed[world]=true;
+        }
+        if(isWorld(raw.lastWorld)&&this.accessible(data,raw.lastWorld)) data.lastWorld=raw.lastWorld;
         if(original&&Array.isArray(raw.worlds?.beach?.collected)&&raw.worlds.beach.collected.some(id=>legacyBeachItems.has(id))) {
           this.migrateBeach(original,data);
         }
@@ -113,13 +112,16 @@ export class SaveSystem {
   last() { return this.campaign().lastWorld; }
   completed(world:WorldId) { return this.campaign().completed[world]===true; }
 
-  unlocked(world:WorldId) {
+  private accessible(data:Campaign,world:WorldId) {
     const prerequisite=adventures[world].prerequisite;
-    return !prerequisite||this.completed(prerequisite);
+    return !prerequisite||data.completed[prerequisite]===true;
   }
+
+  unlocked(world:WorldId) { return this.accessible(this.campaign(),world); }
 
   enter(world:WorldId) {
     const data=this.campaign();
+    if(!this.accessible(data,world)) return;
     data.lastWorld=world;
     this.flush(data);
   }

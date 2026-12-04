@@ -1,7 +1,7 @@
 import type { Settings } from './persistence';
 
 const sequences = {
-  click:[523], collect:[659,880,1047], jump:[392,587], land:[262],
+  click:[523], collect:[659,880,1047], jump:[392,587], land:[262], stripe:[587,784,988,1175], rainbow:[523,587,659,698,784,880,1047],
   checkpoint:[392,523,659], zone:[523,659,784,1047],
   open:[392,587,784,988], victory:[523,659,784,1047,988,1047]
 };

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { motion } from './physics';
 
 export const supplied = {running:'Running',walking:'Walking',jumping:'Jump_Over_Obstacle'} as const;
-export type StoryPose='stand'|'walk'|'sit'|'eat'|'work';
+export type StoryPose='stand'|'walk'|'sit'|'eat'|'work'|'cheer';
 export type Locomotion='idle'|'walking'|'running'|'jumping'|'celebrating';
 
 export function selectLocomotion(previous:Locomotion,speed:number,jumping:boolean,celebrating:boolean):Locomotion {
@@ -120,7 +120,11 @@ export class RigAnimation {
       this.actions.set(state,action);
     }
     const celebration=byName.get('Celebrate');
-    if(celebration) this.actions.set('celebrating',this.mixer.clipAction(celebration));
+    if(celebration) {
+      const action=this.mixer.clipAction(celebration);
+      this.actions.set('celebrating',action);
+      this.storyActions.set('cheer',action);
+    }
     this.storyActions.set('stand',this.actions.get('idle')!);
     this.storyActions.set('work',this.mixer.clipAction(workClip(root)));
     this.storyActions.set('walk',this.actions.get('walking')??this.actions.get('idle')!);

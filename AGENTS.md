@@ -2,6 +2,7 @@
 
 ## Architecture
 
+- `island.ts` defines colour zones, stripe IDs, protected terrain and Noah destinations. `island-world.ts` draws the scenery and restoration state.
 - `level.ts` defines routes, collectible distribution and progression landmarks. `scenery-data.ts` defines placement and associated solid geometry.
 - `physics.ts` owns continuous terrain, fixed movement steps and safety validation. `navigation.ts` uses the same validity predicate to route hints.
 - `input.ts` combines keyboard and independent touch pointers. `destination.ts` steers world-space routes through the player controller. `camera.ts` owns follow heading, the held-input reference and zoom recovery. `camera-obstacles.ts` isolates visual obstruction from player collisions. `character.ts` handles the GLB, scale, alignment, lighting fill and animation. `view.ts` integrates camera, lighting and graphics quality.
@@ -28,4 +29,4 @@ Keep walkable routes continuous. Solid railings, houses, trees, rocks and water 
 
 Size the renderer and camera from the same observed container. Keep camera collision independent of player collision. Allow automatic yaw only on tap routes and keep manual motion screen-relative. Use local sightlines and whole-component fading for actual blockers. Keep the movement reference locked through a continuous gesture and verify the character framing before publishing camera changes.
 
-Keep exploration forgiving, puzzle-free on the main route and independent of jumping. Register each world in adventures.ts and preserve campaign achievements during save migration. Pause both worlds and their stories on portrait touch viewports. Keep persistent hints on the map and maintain one-to-one migration of legacy Beach item IDs. Follow each geometry change with route reachability and boundary tests. Run typecheck, lint, Vitest and Playwright where supported. Before publication, inspect desktop, portrait and landscape screenshots and check both touch schemes, save restoration and the cached production build.
+Keep exploration forgiving, puzzle-free on the main route and independent of jumping. Register each world in adventures.ts and preserve campaign achievements during save migration. Pause all worlds and their stories on portrait touch viewports. Keep persistent hints on the map and maintain one-to-one migration of legacy Beach item IDs. Follow each geometry change with route reachability and boundary tests. Run typecheck, lint, Vitest and Playwright where supported. Before publication, inspect desktop, portrait and landscape screenshots and check both touch schemes, save restoration and the cached production build.

@@ -3,25 +3,29 @@ import type { BananaSpec, Point, Zone } from './level';
 import { beachEnding, beachSpawn, beachZones, makeBeachCollision, coconuts } from './beach';
 import { makeCollision } from './scenery-data';
 import type { CollisionMap } from './physics';
+import { islandSpawn, islandStripeItems, islandZoneAt, islandZones, makeIslandCollision, rainbowHill } from './island';
+import type { StoryKind } from './cinematic';
 
-export type WorldId='jungle'|'beach';
+export const worldIds=['jungle','beach','island'] as const;
+export type WorldId=typeof worldIds[number];
 export interface WorldDefinition {
   id:WorldId;
-  title:'jungle'|'beach';
-  collectible:'banana'|'coconut';
+  title:WorldId;
+  collectible:'banana'|'coconut'|'stripe';
   zones:Zone[];
   items:BananaSpec[];
   spawn:Point;
   destination:Point;
   prerequisite?:WorldId;
-  ending:'picnic'|'sandcastle';
+  ending:StoryKind;
   collision:()=>CollisionMap;
 }
 export const adventures:Record<WorldId,WorldDefinition>={
   jungle:{id:'jungle',title:'jungle',collectible:'banana',zones,items:bananas,spawn,destination:picnic,ending:'picnic',collision:makeCollision},
   beach:{id:'beach',title:'beach',collectible:'coconut',zones:beachZones,items:coconuts,spawn:beachSpawn,destination:beachEnding,
-    prerequisite:'jungle',ending:'sandcastle',collision:makeBeachCollision}
+    prerequisite:'jungle',ending:'sandcastle',collision:makeBeachCollision},
+  island:{id:'island',title:'island',collectible:'stripe',zones:islandZones,items:islandStripeItems,spawn:islandSpawn,
+    destination:rainbowHill,prerequisite:'beach',ending:'rainbow',collision:makeIslandCollision}
 };
-export const worldIds=['jungle','beach'] as const;
-export const isWorld=(value:unknown):value is WorldId=>value==='jungle'||value==='beach';
-export const adventureZone=(definition:WorldDefinition,position:Point)=>zoneAt(position,definition.zones);
+export const isWorld=(value:unknown):value is WorldId=>typeof value==='string'&&worldIds.some(id=>id===value);
+export const adventureZone=(definition:WorldDefinition,position:Point)=>definition.id==='island'?islandZoneAt(position):zoneAt(position,definition.zones);

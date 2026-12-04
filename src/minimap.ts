@@ -1,6 +1,8 @@
 import { boardwalk, shoreline, tidePools } from './beach';
 import { bridges, pond, waterfall } from './level';
-import type { Point, ZoneId } from './level';
+import { bridgePools, islandLagoon, rainbowBridges, stripeById, stripes } from './island';
+import { adventureText } from './locale';
+import type { Point } from './level';
 import type { WorldDefinition, WorldId } from './adventures';
 import type { CollisionMap } from './physics';
 import type { TextKey } from './locale';
@@ -14,6 +16,8 @@ const circle=(p:Point,r:number,style:string)=>'<circle class="'+style+'" cx="'+p
 const rect=(p:Point,hx:number,hz:number,style:string)=>'<rect class="'+style+'" x="'+(p.x-hx)+'" y="'+(p.z-hz)+'" width="'+2*hx+'" height="'+2*hz+'"/>';
 const banana='<path d="M-2.4-1.55Q-.4 1.95 2.6-.9Q1.8 2.8-1 1.7Q-2.5.9-2.4-1.55Z"/>';
 const coconut='<ellipse rx="2.2" ry="2.5" transform="rotate(25)"/><path d="M-.9-1.8Q0-2.5 1.05-1.45" fill="none" stroke="#ffdead"/><circle cx="-.45" cy="-.9" r=".28"/><circle cx=".7" cy="-.65" r=".26"/><circle cx=".03" cy="-.22" r=".23"/>';
+const stripe='<path d="M-2.8 1.4A2.8 2.8 0 0 1 2.8 1.4L1.6 1.4A1.6 1.6 0 0 0-1.6 1.4Z"/>';
+const islandLabels=['mapRed','mapOrange','mapYellow','mapGreen','mapBlue','mapIndigo','mapViolet'] as const;
 const bike='<path d="M-3 1.4L-1-1.5L1.8 1.4H-3M1.8 1.4L.8-2H2.1M-1.7-1.5H-.4"/><circle cx="-3" cy="1.4" r="1.22"/><circle cx="2.6" cy="1.4" r="1.22"/>';
 const friends='<path d="M-1 1.95V-2.25L2.35-1.45L-1-.5"/><circle cx="-2.15" cy="1.5" r=".65"/><circle cx=".9" cy="1.5" r=".71"/>';
 const star='<path d="M0-2.6L.8-.85L2.65-.7L1.25.55L1.7 2.45L0 1.45L-1.7 2.45L-1.25.55L-2.65-.7L-.8-.85Z"/>';
@@ -23,20 +27,29 @@ const isBeach=(world:WorldDefinition)=>world.id==='beach';
 function markup(world:WorldDefinition,map:CollisionMap) {
   const {x,z}=map.bounds;
   const beach=isBeach(world);
-  const water=beach
+  const island=world.id==='island';
+  const pools=island?[islandLagoon,...bridgePools]:[pond,waterfall,...tidePools];
+  const water=island?pools.map(p=>circle(p,p.radius+.32,'map-water')).join(''):beach
     ? rect({x:0,z:(shoreline-z)*.5},x,(shoreline+z)*.5,'map-water')+
       tidePools.map(p=>circle(p,p.radius+.55,'map-water')).join('')
     : circle(pond,pond.radius,'map-water')+circle(waterfall,waterfall.radius,'map-water');
   const obstacles=map.obstacles.filter(o=>'halfX' in o?o.halfX<30&&(o.halfX>1.4||o.halfZ>1.4):
-    o.radius>=1.7&&!('radius' in o&&[pond,waterfall,...tidePools].some(p=>p.x===o.x&&p.z===o.z)));
+    o.radius>=1.7&&!('radius' in o&&pools.some(p=>p.x===o.x&&p.z===o.z)));
   const blockers=obstacles.map(o=>'radius' in o?circle(o,o.radius,'map-blocker'):rect(o,o.halfX,o.halfZ,'map-blocker')).join('');
   const trails=world.zones.map(zone=>'<polyline class="map-path" points="'+path(zone.path)+'"/>'+
     '<polyline class="map-path map-detour" points="'+path(zone.detour)+'"/>').join('');
-  const decks=(beach?[boardwalk]:bridges).map(deck=>rect(deck,deck.halfLength,deck.halfWidth,'map-bridge')).join('');
-  const marks=world.items.map(p=>'<g class="map-item" data-item="'+p.id+'" transform="'+translate(p)+'">'+
-    '<circle r="1.4"/><g>'+ (beach?coconut:banana)+'</g></g>').join('');
+  const decks=island?rainbowBridges.map(deck=>rect(deck,deck.halfWidth,deck.halfLength,'map-bridge')).join(''):
+    (beach?[boardwalk]:bridges).map(deck=>rect(deck,deck.halfLength,deck.halfWidth,'map-bridge')).join('');
+  const marks=world.items.map(p=>{
+    const colour=stripeById.get(p.id)?.colour;
+    const style=colour?' style="--stripe:'+colour+'"':'';
+    return '<g class="map-item" data-item="'+p.id+'" transform="'+translate(p)+'"'+style+'>'+
+      '<circle r="1.4"/><g>'+(island?stripe:beach?coconut:banana)+'</g></g>';
+  }).join('');
   const checkpoints=world.zones.map(zone=>circle(zone.checkpoint,1.5,'map-checkpoint')).join('');
-  const labels=world.zones.map(zone=>{
+  const labels=island?stripes.map((item,i)=>'<text class="map-zone" data-zone="'+islandLabels[i]+'" x="'+
+    Math.max(-38,Math.min(39,item.x))+'" y="'+(item.z+(i===3?-7:6.6))+'"></text>').join('')+
+    '<text class="map-zone" data-zone="rainbowHill" x="0" y="-8"></text>':world.zones.map(zone=>{
     const p=zone.path[Math.floor(zone.path.length/2)];
     return '<text class="map-zone" data-zone="'+zone.id+'" x="'+Math.max(-x+22,Math.min(x-22,p.x))+'" y="'+(p.z-7)+'"></text>';
   }).join('');
@@ -138,10 +151,10 @@ export class AdventureMap {
     if(!this.world) return;
     this.title.textContent=this.t(this.world.title);
     this.trailText.textContent=this.t('mapTrail');
-    this.destination.textContent=this.t(this.world.id==='beach'?'sandcastle':'village');
+    this.destination.textContent=this.t(adventureText[this.world.id].goal);
     this.riderText.textContent=this.t('mapRider');
     this.active?.art.querySelectorAll<SVGTextElement>('[data-zone]').forEach(label=>{
-      label.textContent=this.t(label.dataset.zone as ZoneId);
+      label.textContent=this.t(label.dataset.zone as TextKey);
     });
     this.setRemaining(remaining??Number(this.total.dataset.remaining??this.world.items.length));
   }
@@ -149,7 +162,7 @@ export class AdventureMap {
   setRemaining(count:number) {
     if(!this.world) return;
     this.total.dataset.remaining=String(count);
-    this.total.textContent=this.t(this.world.id==='jungle'?'remainingBananas':'remainingCoconuts',{count});
+    this.total.textContent=this.t(adventureText[this.world.id].remaining,{count});
     this.active?.objective.classList.toggle('ready',count===0);
   }
 

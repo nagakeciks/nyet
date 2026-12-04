@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { WorldId } from './adventures';
 import { FollowHeading, settleBoom } from './camera';
 import type { CameraMode } from './camera';
 import type { CameraObstacles } from './camera-obstacles';
@@ -173,10 +174,12 @@ export class View {
   setMode(mode:CameraMode) { this.heading.mode=mode; }
   recenter() { if(!this.manual) { this.heading.interrupt(this.yaw); this.orbitOffset=0; this.heading.recenter(); } }
 
-  setLandscape(beach:boolean,height:(point:Point)=>number) {
+  setLandscape(world:WorldId,height:(point:Point)=>number) {
     this.ground=height;
-    this.scene.background=new T.Color(beach?0x9edce4:0xbfdcc7);
-    this.scene.fog=new T.FogExp2(beach?0xbce7e2:0xc4ddaf,beach?.010:.015);
+    const palette={jungle:[0xbfdcc7,0xc4ddaf,.015],beach:[0x9edce4,0xbce7e2,.010],island:[0xaedfef,0xc8e8df,.009]};
+    const [sky,fog,density]=palette[world];
+    this.scene.background=new T.Color(sky);
+    this.scene.fog=new T.FogExp2(fog,density);
   }
 
   setDistance(distance:CameraDistance) { this.distance=distance; }

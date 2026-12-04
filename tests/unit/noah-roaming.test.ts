@@ -4,11 +4,12 @@ import { angleDelta } from '../../src/camera';
 import { cyclingGeometry } from '../../src/characters/noah/RuntimeCycling.mjs';
 import { advanceBike,riderScale,validBike } from '../../src/characters/noah/bike-path';
 import { Roaming } from '../../src/characters/noah/roaming';
+import { colourZones } from '../../src/island';
 import { distance,point } from '../../src/level';
 import { CollisionMap } from '../../src/physics';
 
 describe('Noah destination routes',()=>{
-  for(const id of ['jungle','beach'] as const) for(const seed of [1771,83]) {
+  for(const id of ['jungle','beach','island'] as const) for(const seed of [1771,83]) {
     it('visits all five zones with legal travel in '+id+' with seed '+seed,()=>{
       const map=adventures[id].collision();
       const rider=new Roaming(id,map,seed);
@@ -31,7 +32,8 @@ describe('Noah destination routes',()=>{
       }
       console.log(id,rider.visitedZones,Math.round(travelled));
       expect(travelled).toBeGreaterThan(650);
-      expect(rider.visitedZones).toHaveLength(5);
+      expect(rider.visitedZones).toHaveLength(id==='island'?7:5);
+      if(id==='island') expect([...rider.visitedZones].sort()).toEqual([...colourZones].sort());
     },15000);
   }
   it('yields at close range and proceeds without changing parent authority',()=>{

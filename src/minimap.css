@@ -72,3 +72,13 @@
 @media (max-height: 475px) { #minimap { width: clamp(102px, 14vw, 138px); top: calc(var(--safe-top) + 53px); } }
 @media (max-height: 385px) { [data-hand=left][data-control-size=large] #minimap { width: 96px; } }
 @media (max-height: 320px) { #minimap { width: 89px; } }
+
+[data-world=island] .map-land { fill:#bce2a8; stroke:#54855a; stroke-width:1.7; }
+[data-world=island] .map-path { stroke:#fff0bb; stroke-width:6; }
+[data-world=island] .map-detour { stroke-width:4; }
+[data-world=island] .map-bridge { fill:#e3b5e9; stroke:#9973a7; }
+[data-world=island] .map-item > circle { fill:var(--stripe); stroke:#3b4057; stroke-width:.65; }
+[data-world=island] .map-item[data-hint] > circle { fill:#fff4c8; }
+#map-sheet [data-world=island] .map-item g { fill:var(--stripe); stroke:#402e51; stroke-width:.55; }
+#map-sheet [data-world=island] .map-zone { font-size:3.45px; }
+#map-sheet [data-world=island] .map-objective.ready circle { fill:#fae49a; stroke:#9a5196; stroke-width:1.1; }

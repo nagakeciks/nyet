@@ -1,5 +1,27 @@
 import type { Language } from './persistence';
 const en = {
+  island:'Rainbow Island',islandIntro:'Find seven missing colours and bring the rainbow back!',
+  islandLocked:'Finish the Sunny Beach sandcastle to unlock Rainbow Island.',
+  redGarden:'Red Garden',pumpkinPatch:'Orange Pumpkin Patch',sunflowerMeadow:'Yellow Sunflower Meadow',
+  giantGrove:'Green Giant Tree Grove',waterfallLagoon:'Blue Waterfall Lagoon',crystalCave:'Indigo Crystal Cave',
+  violetField:'Violet Flower Field',rainbowHill:'Rainbow Hill',
+  mapRed:'Red Garden',mapOrange:'Pumpkin Patch',mapYellow:'Sunflower Meadow',mapGreen:'Giant Tree Grove',
+  mapBlue:'Waterfall Lagoon',mapIndigo:'Crystal Cave',mapViolet:'Violet Field',
+  stripeRed:'Red Stripe',stripeOrange:'Orange Stripe',stripeYellow:'Yellow Stripe',stripeGreen:'Green Stripe',
+  stripeBlue:'Blue Stripe',stripeIndigo:'Indigo Stripe',stripeViolet:'Violet Stripe',
+  rainbowGoal:'Restore the Rainbow',stripeFound:'You found the {colour}!',
+  stripeRemaining:'{count} stripes left',stripeMissing:'Find the missing rainbow stripes.',
+  stripeCollect:'Walk up to a glowing rainbow stripe to collect it.',
+  stripeHint:'Find the highlighted stripe in {zone} on the map.',hillHint:'Find the Rainbow Hill star on the map.',
+  islandFinish:'Find seven stripes in any order, then visit Rainbow Hill.',
+  islandLockedHill:'Find {count} more stripes to restore the rainbow.',
+  islandReady:'All seven stripes! Return to Rainbow Hill.',
+  hillReturn:'Return to Rainbow Hill',rainbowRestored:'Rainbow restored!',
+  islandComplete:'Rainbow Island Complete!',islandAchievement:'7 / 7 Rainbow Stripes Collected',
+  islandValue:'Together, we brought the colours back!',islandExplore:'The rainbow is back. Enjoy exploring the island!',
+  storyGather:'Let’s bring all seven colours together.',storyRestore:'Up, up and into the sky!',storyBright:'The island is bright again!',
+  beachPath:'Follow the sandy trails to explore the beach.',islandPath:'Follow the wide paths to explore all seven areas.',
+  beachFoot:'Sunny Beach • World 2',islandFoot:'Rainbow Island • World 3',
   title:'Monkey’s Little Adventure', titleA:'Monkey’s Little', titleB:'Adventure', jungle:'Banana Jungle',
   intro:'Let’s find bananas for our friends!',
   start:'Start Adventure', continue:'Continue Adventure', new:'New Adventure', how:'How to Play', settings:'Settings',
@@ -48,6 +70,28 @@ const en = {
   storyPrepare:'Let’s get our buckets and spades.',storyGrowth:'The towers are getting taller!',storyCelebrate:'We did it together!'
 };
 const ms: typeof en = {
+  island:'Pulau Pelangi',islandIntro:'Cari tujuh warna yang hilang dan kembalikan pelangi!',
+  islandLocked:'Siapkan istana pasir di Pantai Ceria untuk membuka Pulau Pelangi.',
+  redGarden:'Taman Merah',pumpkinPatch:'Kebun Labu Jingga',sunflowerMeadow:'Padang Bunga Matahari Kuning',
+  giantGrove:'Rimbun Pokok Gergasi Hijau',waterfallLagoon:'Lagun Air Terjun Biru',crystalCave:'Gua Kristal Nila',
+  violetField:'Padang Bunga Ungu',rainbowHill:'Bukit Pelangi',
+  mapRed:'Taman Merah',mapOrange:'Kebun Labu',mapYellow:'Bunga Matahari',mapGreen:'Pokok Gergasi',
+  mapBlue:'Lagun Air Terjun',mapIndigo:'Gua Kristal',mapViolet:'Padang Ungu',
+  stripeRed:'Jalur Merah',stripeOrange:'Jalur Jingga',stripeYellow:'Jalur Kuning',stripeGreen:'Jalur Hijau',
+  stripeBlue:'Jalur Biru',stripeIndigo:'Jalur Nila',stripeViolet:'Jalur Ungu',
+  rainbowGoal:'Pulihkan Pelangi',stripeFound:'Anda jumpa {colour}!',
+  stripeRemaining:'Baki {count} jalur',stripeMissing:'Cari jalur pelangi yang hilang.',
+  stripeCollect:'Dekati jalur pelangi yang bercahaya untuk mengambilnya.',
+  stripeHint:'Cari jalur yang diserlahkan di {zone} pada peta.',hillHint:'Cari bintang Bukit Pelangi pada peta.',
+  islandFinish:'Cari tujuh jalur dalam apa-apa turutan, kemudian pergi ke Bukit Pelangi.',
+  islandLockedHill:'Cari {count} lagi jalur untuk memulihkan pelangi.',
+  islandReady:'Semua tujuh jalur! Kembali ke Bukit Pelangi.',
+  hillReturn:'Kembali ke Bukit Pelangi',rainbowRestored:'Pelangi kembali!',
+  islandComplete:'Pulau Pelangi Selesai!',islandAchievement:'7 / 7 Jalur Pelangi Dikumpul',
+  islandValue:'Bersama-sama, kita mengembalikan warnanya!',islandExplore:'Pelangi sudah kembali. Selamat meneroka pulau!',
+  storyGather:'Jom kumpulkan ketujuh-tujuh warna.',storyRestore:'Naik, naik ke langit!',storyBright:'Pulau cerah semula!',
+  beachPath:'Ikut denai berpasir untuk meneroka pantai.',islandPath:'Ikut denai lebar untuk meneroka tujuh kawasan.',
+  beachFoot:'Pantai Ceria • Dunia 2',islandFoot:'Pulau Pelangi • Dunia 3',
   title:'Pengembaraan Kecil Si Monyet', titleA:'Pengembaraan Kecil', titleB:'Si Monyet', jungle:'Rimba Pisang',
   intro:'Jom cari pisang untuk kawan-kawan!',
   start:'Mula Pengembaraan', continue:'Sambung Pengembaraan', new:'Pengembaraan Baharu', how:'Cara Bermain', settings:'Tetapan',
@@ -96,6 +140,20 @@ const ms: typeof en = {
   storyPrepare:'Mari ambil baldi dan penyodok.',storyGrowth:'Menara semakin tinggi!',storyCelebrate:'Kita berjaya bersama-sama!'
 };
 export type TextKey=keyof typeof en;
+export const adventureText={
+  jungle:{intro:'intro',foot:'foot',items:'bananas',character:'🍌',collect:'tutorialCollect',path:'tutorialPath',
+    finish:'tutorialPicnic',locked:'worldLocked',complete:'jungleComplete',achievement:'collected',value:'sharingValue',
+    goal:'village',remaining:'remainingBananas',goalHint:'hintPicnic',itemHint:'hintZone',done:'hintDone',ready:'jungleReady',
+    gate:'locked',interact:'share',zoneDone:'zoneDone'},
+  beach:{intro:'beachIntro',foot:'beachFoot',items:'coconuts',character:'🥥',collect:'beachCollect',path:'beachPath',
+    finish:'beachFinish',locked:'worldLocked',complete:'beachComplete',achievement:'coconutAchievement',value:'buildingValue',
+    goal:'sandcastle',remaining:'remainingCoconuts',goalHint:'bayHint',itemHint:'coconutHint',done:'coconutsDone',ready:'beachReady',
+    gate:'coconutsLeft',interact:'buildCastle',zoneDone:'coconutZone'},
+  island:{intro:'islandIntro',foot:'islandFoot',items:'rainbowGoal',character:'🌈',collect:'stripeCollect',path:'islandPath',
+    finish:'islandFinish',locked:'islandLocked',complete:'islandComplete',achievement:'islandAchievement',value:'islandValue',
+    goal:'rainbowHill',remaining:'stripeRemaining',goalHint:'hillHint',itemHint:'stripeHint',done:'islandExplore',ready:'islandReady',
+    gate:'islandLockedHill',interact:'rainbowGoal',zoneDone:'stripeFound'}
+} as const;
 export function message(language:Language,key:TextKey,values:Record<string,string|number>={}) {
   return (language==='ms'?ms:en)[key].replace(/\{(\w+)\}/g,(_,name:string)=>String(values[name]??''));
 }

@@ -30,3 +30,19 @@
   .world-art { height:72px; }
   #story-caption { font-size:.94rem; }
 }
+
+/* Rainbow Island uses the existing safe-area HUD and adds a seven-slot progress strip. */
+.world-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+[data-screen=worlds] .card { width:min(945px,98vw); }
+.world-art.island { background-color:#9cdadf; background-image:url('/assets/worlds/island.jpg'); }
+#rainbow-slots:not([hidden]) { display:flex; gap:3px; margin:3px 0 1px; }
+#rainbow-slots i { display:block; width:clamp(8px,1.25vw,14px); height:5px; border-radius:9px; background:#fff7d3; opacity:.31; }
+#rainbow-slots i[data-found] { background:var(--stripe); opacity:1; box-shadow:0 0 0 1px #fef4d373; }
+[data-world=island] .place { max-width:min(42vw,350px); }
+[data-world=island] #zone-score { line-height:1.15; }
+@media (max-height:420px) and (orientation:landscape) {
+  [data-world=island] .place { max-width:29vw; }
+  [data-world=island] #zone-name { font-size:.83rem; }
+  [data-world=island] #zone-score { font-size:.69rem; }
+}
+@media (max-width:550px) and (orientation:portrait) { .world-grid { grid-template-columns:1fr; } }
