@@ -69,6 +69,7 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
   });
   expect(files).toContain('/assets/models/monkey-draco.glb');
   expect(files).toContain('/assets/decoders/draco/draco_decoder.wasm');
+  expect(files).toContain('/assets/characters/noah/Noah_Cycling_Mobile.glb');
   expect(files).toContain('/');
   const cachedHome=await page.evaluate(async()=>{
     const response=await caches.match('/');

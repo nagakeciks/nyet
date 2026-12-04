@@ -1,4 +1,4 @@
-import { bounds, bridges, chest, distance, point, pond, routeDistance, waterfall, zones } from './level';
+import { bounds, bridges, picnic, distance, point, pond, routeDistance, waterfall, zones } from './level';
 import type { Point } from './level';
 import { CollisionMap } from './physics';
 
@@ -59,7 +59,7 @@ export const scenery = (() => {
   const result=[...signature,...rockRing()];
   const reserve = (p: Point) =>
     distance(p,pond)<pond.radius+2 || distance(p,waterfall)<waterfall.radius+2 ||
-    distance(p,chest)<6 || houses.some(h=>distance(p,h)<5) ||
+    distance(p,picnic)<6 || houses.some(h=>distance(p,h)<5) ||
     signs.some(s=>distance(p,s)<2.4) || fences.some(f=>distance(p,f)<Math.max(f.halfX,f.halfZ)+1.8);
   for (let i=0;i<1700;i++) {
     const x=(random()-.5)*174;

@@ -1,5 +1,5 @@
 import {beforeAll,describe,expect,it} from 'vitest';
-import { bananas, bounds, bridges, chest, distance, point, pond, spawn, totalBananas, waterfall, zoneAt, zones } from '../../src/level';
+import { bananas, bounds, bridges, picnic, distance, point, pond, spawn, totalBananas, waterfall, zoneAt, zones } from '../../src/level';
 import { Navigation, walkLine } from '../../src/navigation';
 import { ground, PlayerMotion } from '../../src/physics';
 import { Adventure, newProgress, SaveSystem, saveKey, settingsKey } from '../../src/persistence';
@@ -17,14 +17,14 @@ describe('Banana Jungle',()=>{
     expect(zones.map(z=>bananas.filter(b=>b.zone===z.id).length)).toEqual([10,15,10,15,10]);
     expect(bananas.filter(b=>b.bonus)).toHaveLength(15);
     expect(valid(spawn)).toBe(true);
-    expect(valid(chest)).toBe(true);
+    expect(valid(picnic)).toBe(true);
     for (const zone of zones) {
       expect(zoneAt(zone.checkpoint).id).toBe(zone.id);
       for(const route of [zone.path,zone.detour]) {
         for(let i=1;i<route.length;i++) expect(walkLine(route[i-1],route[i],valid),zone.id+' segment '+i+' '+JSON.stringify(route[i])).toBe(true);
       }
     }
-    for(const target of [...bananas,...zones.map(z=>z.checkpoint),chest]) {
+    for(const target of [...bananas,...zones.map(z=>z.checkpoint),picnic]) {
       expect(valid(target),JSON.stringify(target)).toBe(true);
       expect(navigation.path(spawn,[target])?.target).toBe(target);
     }

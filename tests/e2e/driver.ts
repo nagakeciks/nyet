@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { CDPSession, Page } from '@playwright/test';
-import { bananas, chest, distance, point, zones } from '../../src/level';
+import { bananas, picnic, distance, point, zones } from '../../src/level';
 import type { Point } from '../../src/level';
 import { Navigation } from '../../src/navigation';
 import { makeBeachCollision } from '../../src/beach';
@@ -181,7 +181,7 @@ export async function finish(page:Page,controls:Drive,capture?:(label:string)=>P
   for(const banana of bananas) {
     if(!collected.has(banana.id)) await cross(page,controls,banana);
   }
-  await cross(page,controls,chest);
+  await cross(page,controls,picnic);
   await controls.release();
   await page.locator('#story-interact').click();
   await expect.poll(async()=> (await snapshot(page)).cast.every(clip=>clip==='eating'),{timeout:25000}).toBe(true);

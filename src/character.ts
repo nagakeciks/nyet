@@ -63,7 +63,7 @@ function template(model:GLTF) {
 
 let shadowTexture:T.CanvasTexture|undefined;
 const shadowGeometry=new T.PlaneGeometry(2.4,1.65);
-function contactShadow() {
+export function contactShadow() {
   if(!shadowTexture) {
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=64;

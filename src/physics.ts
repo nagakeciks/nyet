@@ -28,11 +28,14 @@ export function ground(p: Point) {
 
 export class CollisionMap {
   private cells = new Map<string, Obstacle[]>();
-  private cellSize = 7;
+  private readonly cellSize = 7;
+  private readonly blockers:Obstacle[]=[];
+  get obstacles():readonly Obstacle[] { return this.blockers; }
   constructor(readonly bounds:Point={...jungleBounds},readonly spawn:Point={...jungleSpawn},readonly height=ground) {}
   private key(x: number, z: number) { return x+','+z; }
 
   add(obstacle: Obstacle) {
+    this.blockers.push(obstacle);
     const width = 'radius' in obstacle ? obstacle.radius : obstacle.halfX;
     const depth = 'radius' in obstacle ? obstacle.radius : obstacle.halfZ;
     for (let x=Math.floor((obstacle.x-width-motion.radius)/this.cellSize);x<=Math.floor((obstacle.x+width+motion.radius)/this.cellSize);x++) {
@@ -45,16 +48,20 @@ export class CollisionMap {
     }
   }
 
-  valid(p: Point) {
-    const r = motion.radius;
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x)>this.bounds.x-r || Math.abs(p.z)>this.bounds.z-r) return false;
-    const cell = this.cells.get(this.key(Math.floor(p.x/this.cellSize), Math.floor(p.z/this.cellSize))) ?? [];
-    return !cell.some(o => {
-      if ('radius' in o) return distance(p,o)<o.radius+r;
-      const dx = Math.max(0, Math.abs(p.x-o.x)-o.halfX);
-      const dz = Math.max(0, Math.abs(p.z-o.z)-o.halfZ);
-      return dx*dx+dz*dz<r*r;
-    });
+  valid(p: Point,r=motion.radius) {
+    if (!Number.isFinite(p.x)||!Number.isFinite(p.z)||Math.abs(p.x)>this.bounds.x-r||Math.abs(p.z)>this.bounds.z-r) return false;
+    const extra=Math.max(0,r-motion.radius);
+    for(let x=Math.floor((p.x-extra)/this.cellSize);x<=Math.floor((p.x+extra)/this.cellSize);x++) {
+      for(let z=Math.floor((p.z-extra)/this.cellSize);z<=Math.floor((p.z+extra)/this.cellSize);z++) {
+        const blocked=this.cells.get(this.key(x,z))?.some(o=>{
+          if('radius' in o) return distance(p,o)<o.radius+r;
+          const dx=Math.max(0,Math.abs(p.x-o.x)-o.halfX),dz=Math.max(0,Math.abs(p.z-o.z)-o.halfZ);
+          return dx*dx+dz*dz<r*r;
+        });
+        if(blocked) return false;
+      }
+    }
+    return true;
   }
 }
 

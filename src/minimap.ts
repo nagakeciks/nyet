@@ -1,0 +1,181 @@
+import { boardwalk, shoreline, tidePools } from './beach';
+import { bridges, pond, waterfall } from './level';
+import type { Point, ZoneId } from './level';
+import type { WorldDefinition, WorldId } from './adventures';
+import type { CollisionMap } from './physics';
+import type { TextKey } from './locale';
+
+const NS='http://www.w3.org/2000/svg';
+type Labels=(key:TextKey,vars?:Record<string,string|number>)=>string;
+const round=(value:number)=>Math.round(value*100)/100;
+const translate=(p:Point)=>'translate('+round(p.x)+' '+round(p.z)+')';
+const path=(points:readonly Point[])=>points.map(({x,z})=>round(x)+','+round(z)).join(' ');
+const circle=(p:Point,r:number,style:string)=>'<circle class="'+style+'" cx="'+p.x+'" cy="'+p.z+'" r="'+r+'"/>';
+const rect=(p:Point,hx:number,hz:number,style:string)=>'<rect class="'+style+'" x="'+(p.x-hx)+'" y="'+(p.z-hz)+'" width="'+2*hx+'" height="'+2*hz+'"/>';
+const banana='<path d="M-2.4-1.55Q-.4 1.95 2.6-.9Q1.8 2.8-1 1.7Q-2.5.9-2.4-1.55Z"/>';
+const shell='<path d="M-2.55.8Q-2.7-1.8-1.2-1.7Q0-3.05 1.05-1.8Q2.7-1.8 2.6.8L0 2Z"/><path fill="none" d="M0 1.1L-1.12-1M0 1.1L1.2-1"/>';
+const bike='<path d="M-3 1.4L-1-1.5L1.8 1.4H-3M1.8 1.4L.8-2H2.1M-1.7-1.5H-.4"/><circle cx="-3" cy="1.4" r="1.22"/><circle cx="2.6" cy="1.4" r="1.22"/>';
+const friends='<path d="M-1 1.95V-2.25L2.35-1.45L-1-.5"/><circle cx="-2.15" cy="1.5" r=".65"/><circle cx=".9" cy="1.5" r=".71"/>';
+const star='<path d="M0-2.6L.8-.85L2.65-.7L1.25.55L1.7 2.45L0 1.45L-1.7 2.45L-1.25.55L-2.65-.7L-.8-.85Z"/>';
+const arrow='<path d="M0-4.5L3.35 3.1L0 1.65L-3.35 3.1Z"/>';
+const isBeach=(world:WorldDefinition)=>world.id==='beach';
+
+function markup(world:WorldDefinition,map:CollisionMap) {
+  const {x,z}=map.bounds;
+  const beach=isBeach(world);
+  const water=beach
+    ? rect({x:0,z:(shoreline-z)*.5},x,(shoreline+z)*.5,'map-water')+
+      tidePools.map(p=>circle(p,p.radius+.55,'map-water')).join('')
+    : circle(pond,pond.radius,'map-water')+circle(waterfall,waterfall.radius,'map-water');
+  const obstacles=map.obstacles.filter(o=>'halfX' in o?o.halfX<30&&(o.halfX>1.4||o.halfZ>1.4):
+    o.radius>=1.7&&!('radius' in o&&[pond,waterfall,...tidePools].some(p=>p.x===o.x&&p.z===o.z)));
+  const blockers=obstacles.map(o=>'radius' in o?circle(o,o.radius,'map-blocker'):rect(o,o.halfX,o.halfZ,'map-blocker')).join('');
+  const trails=world.zones.map(zone=>'<polyline class="map-path" points="'+path(zone.path)+'"/>'+
+    '<polyline class="map-path map-detour" points="'+path(zone.detour)+'"/>').join('');
+  const decks=(beach?[boardwalk]:bridges).map(deck=>rect(deck,deck.halfLength,deck.halfWidth,'map-bridge')).join('');
+  const marks=world.items.map(p=>'<g class="map-item" data-item="'+p.id+'" transform="'+translate(p)+'">'+
+    '<circle r="1.4"/><g>'+ (beach?shell:banana)+'</g></g>').join('');
+  const checkpoints=world.zones.map(zone=>circle(zone.checkpoint,1.5,'map-checkpoint')).join('');
+  const labels=world.zones.map(zone=>{
+    const p=zone.path[Math.floor(zone.path.length/2)];
+    return '<text class="map-zone" data-zone="'+zone.id+'" x="'+Math.max(-x+22,Math.min(x-22,p.x))+'" y="'+(p.z-7)+'"></text>';
+  }).join('');
+  return rect({x:0,z:0},x,z,'map-land')+trails+blockers+water+decks+checkpoints+marks+
+    '<g class="map-objective" transform="'+translate(world.destination)+'"><circle r="4.65"/>'+
+    '<g class="map-friends">'+friends+'</g><g class="map-star">'+star+'</g></g>'+
+    labels+'<g class="map-rider" visibility="hidden">'+bike+'</g><g class="map-player">'+arrow+'</g>'+
+    '<g class="map-compass" aria-hidden="true" transform="translate('+(-x+8)+' '+(-z+10)+')">'+
+    '<path d="M0-5L2 0 0-1.3-2 0Z"/><path d="M0-.8L2.1.5 0 4-2.1.5Z" fill="#a8884d"/></g>';
+}
+
+interface WorldMapArt {
+  art:SVGSVGElement;
+  items:Map<string,SVGGElement>;
+  objective:SVGGElement;
+  player:SVGGElement;
+  rider:SVGGElement;
+}
+
+export class AdventureMap {
+  readonly button:HTMLButtonElement;
+  readonly dialog:HTMLElement;
+  private readonly close:HTMLButtonElement;
+  private readonly sheet:HTMLElement;
+  private readonly small:HTMLElement;
+  private readonly title:HTMLElement;
+  private readonly total:HTMLElement;
+  private readonly destination:HTMLElement;
+  private readonly maps=new Map<WorldId,WorldMapArt>();
+  private active?:WorldMapArt;
+  private world?:WorldDefinition;
+  private opened=false;
+  private trailText:HTMLElement;
+  private riderText:HTMLElement;
+  private lastPlayer='';
+  private lastRider='';
+
+  constructor(root:HTMLElement,private readonly t:Labels) {
+    root.insertAdjacentHTML('beforeend',
+      '<button type="button" id="minimap" data-act="adventureMap" aria-haspopup="dialog" aria-expanded="false" aria-controls="adventure-map">'+
+      '<span id="mini-art"></span><span class="minimap-expand" aria-hidden="true">⤢</span></button>'+
+      '<section id="adventure-map" role="dialog" aria-modal="true" aria-labelledby="adventure-map-title" hidden>'+
+      '<div class="adventure-map-card"><header><div><h2 id="adventure-map-title"></h2><p id="map-remaining"></p></div>'+
+      '<button type="button" class="action secondary" data-act="closeAdventureMap" id="close-adventure-map"></button></header>'+
+      '<div id="map-sheet"></div><footer><span id="map-trail"></span><span id="map-goal"></span><span id="map-rider-key"></span></footer></div></section>');
+    this.button=root.querySelector('#minimap')!;
+    this.dialog=root.querySelector('#adventure-map')!;
+    this.small=root.querySelector('#mini-art')!;
+    this.sheet=root.querySelector('#map-sheet')!;
+    this.close=root.querySelector('#close-adventure-map')!;
+    this.title=root.querySelector('#adventure-map-title')!;
+    this.total=root.querySelector('#map-remaining')!;
+    this.destination=root.querySelector('#map-goal')!;
+    this.trailText=root.querySelector('#map-trail')!;
+    this.riderText=root.querySelector('#map-rider-key')!;
+    for(const element of [this.button,this.dialog]) {
+      element.addEventListener('pointerdown',event=>event.stopPropagation());
+      element.addEventListener('contextmenu',event=>event.preventDefault());
+    }
+    this.dialog.addEventListener('keydown',event=>{
+      if(event.key==='Tab'){event.preventDefault();this.close.focus();}
+    });
+    this.labels();
+  }
+
+  setWorld(world:WorldDefinition,map:CollisionMap) {
+    if(this.world===world) return;
+    let entry=this.maps.get(world.id);
+    if(!entry) {
+      const art=document.createElementNS(NS,'svg');
+      const {x,z}=map.bounds;
+      art.setAttribute('viewBox',[-x,-z,x*2,z*2].join(' '));
+      art.setAttribute('preserveAspectRatio','xMidYMid meet');
+      art.setAttribute('aria-hidden','true');
+      art.dataset.world=world.id;
+      art.innerHTML=markup(world,map);
+      entry={art,items:new Map(Array.from(art.querySelectorAll<SVGGElement>('[data-item]'),g=>[g.dataset.item!,g])),
+        objective:art.querySelector('.map-objective')!,player:art.querySelector('.map-player')!,rider:art.querySelector('.map-rider')!};
+      this.maps.set(world.id,entry);
+    }
+    this.active=entry;
+    this.world=world;
+    this.lastPlayer=this.lastRider='';
+    (this.opened?this.sheet:this.small).replaceChildren(entry.art);
+    this.labels();
+  }
+
+  labels(remaining?:number) {
+    this.button.setAttribute('aria-label',this.t('adventureMap'));
+    this.close.textContent=this.t('closeMap');
+    if(!this.world) return;
+    this.title.textContent=this.t(this.world.title);
+    this.trailText.textContent=this.t('mapTrail');
+    this.destination.textContent=this.t(this.world.id==='beach'?'sandcastle':'village');
+    this.riderText.textContent=this.t('mapRider');
+    this.active?.art.querySelectorAll<SVGTextElement>('[data-zone]').forEach(label=>{
+      label.textContent=this.t(label.dataset.zone as ZoneId);
+    });
+    this.setRemaining(remaining??Number(this.total.dataset.remaining??this.world.items.length));
+  }
+
+  setRemaining(count:number) {
+    if(!this.world) return;
+    this.total.dataset.remaining=String(count);
+    this.total.textContent=this.t(this.world.id==='jungle'?'remainingBananas':'remainingShells',{count});
+    this.active?.objective.classList.toggle('ready',count===0);
+  }
+
+  sync(items:ReadonlySet<string>) {
+    this.active?.items.forEach((g,id)=>g.toggleAttribute('data-collected',items.has(id)));
+    this.setRemaining((this.world?.items.length??0)-items.size);
+  }
+
+  collect(id:string,remaining:number) {
+    this.active?.items.get(id)?.setAttribute('data-collected','');
+    this.setRemaining(remaining);
+  }
+
+  update(position:Point,yaw:number,noah?:Point) {
+    if(!this.active) return;
+    const player=translate(position)+' rotate('+round(180-yaw*180/Math.PI)+')';
+    if(player!==this.lastPlayer) {
+      this.active.player.setAttribute('transform',player);
+      this.lastPlayer=player;
+    }
+    const rider=noah?translate(noah):'';
+    if(rider!==this.lastRider) {
+      this.active.rider.setAttribute('visibility',rider?'visible':'hidden');
+      if(rider) this.active.rider.setAttribute('transform',rider);
+      this.lastRider=rider;
+    }
+  }
+
+  show(open:boolean) {
+    this.opened=open;
+    this.dialog.hidden=!open;
+    this.button.setAttribute('aria-expanded',String(open));
+    if(this.active) (open?this.sheet:this.small).append(this.active.art);
+  }
+
+  focus(open:boolean) { (open?this.close:this.button).focus({preventScroll:true}); }
+}

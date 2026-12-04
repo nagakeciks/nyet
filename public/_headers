@@ -7,3 +7,6 @@
 /assets/models/monkey-draco.glb
   Content-Type: model/gltf-binary
   Cache-Control: public, max-age=0, must-revalidate
+/assets/characters/noah/Noah_Cycling_Mobile.glb
+  Content-Type: model/gltf-binary
+  Cache-Control: public, max-age=0, must-revalidate

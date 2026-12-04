@@ -16,7 +16,7 @@ const line = (...coords: [number, number][]) => coords.map(([x, z]) => point(x, 
 
 export const bounds = { x: 90, z: 60 };
 export const spawn = point(-73, 46);
-export const chest = point(77, -47);
+export const picnic = point(77, -47);
 export const pond = { x: -49, z: -27, radius: 10.1 };
 export const waterfall = { x: -49, z: -35, radius: 4.5 };
 export const bridges = [

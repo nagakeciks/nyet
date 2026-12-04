@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Batch, cube, disc, mesh, sphere, stone, trunk } from './art';
-import { bridges, chest, distance, pond, zones } from './level';
+import { bridges, picnic, distance, pond, zones } from './level';
 import type { Point } from './level';
 import { ground } from './physics';
 import { fences, houses, rng, signs } from './scenery-data';
@@ -146,11 +146,11 @@ export function landmarks(batch:Batch,parent:T.Group) {
     object.position.set(x-.61,y+1.86,z-.38);
     parent.add(object);
   }
-  const y=ground(chest);
+  const y=ground(picnic);
 
   for(let i=0;i<38;i++) {
     const a=i*Math.PI*2/38;
-    batch.add(stone,i%2?0xf1c98d:0xc99f69,chest.x+3.35*Math.cos(a),y+.10,chest.z+3.35*Math.sin(a),.29,.15,.26,a);
+    batch.add(stone,i%2?0xf1c98d:0xc99f69,picnic.x+3.35*Math.cos(a),y+.10,picnic.z+3.35*Math.sin(a),.29,.15,.26,a);
   }
   for(let i=0;i<17;i++) {
     const a=i*.71;

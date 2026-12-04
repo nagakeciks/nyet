@@ -1,0 +1,69 @@
+#minimap {
+  display: none; position: absolute; z-index: 3;
+  top: calc(var(--safe-top) + 59px); right: max(14px, env(safe-area-inset-right));
+  width: clamp(156px, 15vw, 202px); padding: 4px; overflow: hidden;
+  color: #264a35; background: #fff3cf; border: 1px solid #fff7dc; border-radius: 15px;
+  box-shadow: 0 3px #17352970; touch-action: none;
+}
+[data-screen=game] #minimap { display: block; }
+[data-map-open=true] #minimap { visibility: hidden; }
+#mini-art { display: block; border-radius: 11px; overflow: hidden; }
+#mini-art svg { width: 100%; height: auto; display: block; }
+.minimap-expand { position: absolute; right: 5px; bottom: 5px; border-radius: 7px; padding: 1px 5px; background: #fff5d9; font-size: 1rem; font-weight: 950; }
+#adventure-map {
+  position: absolute; inset: 0; z-index: 8; display: grid; place-items: center;
+  padding: var(--safe-top) max(14px, env(safe-area-inset-right)) var(--safe-bottom) max(14px, env(safe-area-inset-left));
+  background: #163a2eed; overscroll-behavior: contain; touch-action: none;
+}
+#adventure-map[hidden] { display: none; }
+.adventure-map-card {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 9px; min-height: 0;
+  width: min(690px, 100%); height: min(620px, 100%); padding: clamp(10px, 2vh, 19px);
+  color: #263e30; background: #fff3d6; border: 2px solid #ffdf93; border-radius: 22px;
+  box-shadow: 0 7px #aa7d47; overflow: hidden;
+}
+.adventure-map-card header, .adventure-map-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.adventure-map-card h2 { margin: 0; font: 900 clamp(1.25rem, 3.7vh, 2rem)/1.05 system-ui,sans-serif; }
+.adventure-map-card p { margin: 4px 0 0; font-size: .88rem; font-weight: 700; }
+.adventure-map-card footer { justify-content: center; flex-wrap: wrap; font-size: .76rem; font-weight: 850; }
+.adventure-map-card footer span { display: inline-flex; align-items: center; gap: 5px; }
+.adventure-map-card footer span::before { content: ''; background: #cba37b; width: 10px; height: 10px; border-radius: 3px; }
+#map-goal::before { background: #ffd870; border: 1px solid #6c522e; }
+#map-rider-key::before { background: #3e6b91; }
+#map-sheet { min-height: 0; display: grid; place-items: center; overflow: hidden; background: #f1e3bf; border-radius: 13px; }
+#map-sheet svg { width: 100%; height: 100%; display: block; }
+.map-land { fill: #a9ca80; }
+[data-world=beach] .map-land { fill: #f6d995; }
+.map-water { fill: #77bfca; stroke: #548f9f; stroke-width: .55; }
+.map-blocker { fill: #67895d; opacity: .78; }
+[data-world=beach] .map-blocker { fill: #aa8964; }
+.map-path { fill: none; stroke: #f4e1a6; stroke-width: 5.4; stroke-linecap: round; stroke-linejoin: round; }
+[data-world=beach] .map-path { stroke: #eaba7b; }
+.map-detour { stroke-width: 3.1; }
+.map-bridge { fill: #f1cc9c; stroke: #895b48; stroke-width: .85; }
+.map-checkpoint { fill: #fff4df; stroke: #775938; stroke-width: .6; }
+.map-item circle { fill: #ffd668; stroke: #886443; stroke-width: .45; }
+[data-world=beach] .map-item circle { fill: #daedf3; stroke: #487b87; }
+.map-item g, .map-zone { display: none; }
+.map-player { fill: #723b60; stroke: #fff6ee; stroke-width: .9; stroke-linejoin: round; paint-order: stroke fill; }
+.map-rider { fill: #edf4ff; stroke: #274e77; stroke-width: .72; stroke-linecap: round; stroke-linejoin: round; }
+.map-rider path { fill: none; }
+.map-objective circle { fill: #fff0c2; stroke: #765936; stroke-width: .75; }
+.map-objective.ready circle { fill: #ffd662; stroke-width: 1.05; }
+.map-objective .map-friends { stroke: #77523d; fill: #a87854; stroke-width: .65; stroke-linejoin: round; }
+.map-star { fill: #845126; display: none; }
+.map-objective.ready .map-friends { display: none; }
+.map-objective.ready .map-star { display: block; }
+.map-compass { fill: #385944; }
+.map-item[data-collected] { display: none; }
+#map-sheet .map-item circle { display: none; }
+#map-sheet .map-item g { display: block; fill: #ffd44f; stroke: #89593b; stroke-width: .48; }
+#map-sheet [data-world=beach] .map-item g { fill: #fff5e5; stroke: #337488; }
+#map-sheet .map-zone {
+  display: block; text-anchor: middle; font: 800 4.35px system-ui,sans-serif;
+  fill: #2a4736; stroke: #fff2c8; stroke-width: 1.5; paint-order: stroke fill; stroke-linejoin: round;
+}
+@media (max-width: 1180px) { #minimap { width: clamp(111px, 16vw, 172px); } }
+@media (max-height: 475px) { #minimap { width: clamp(102px, 14vw, 138px); top: calc(var(--safe-top) + 53px); } }
+@media (max-height: 385px) { [data-hand=left][data-control-size=large] #minimap { width: 96px; } }
+@media (max-height: 320px) { #minimap { width: 89px; } }

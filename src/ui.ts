@@ -1,4 +1,5 @@
 import type { ZoneId } from './level';
+import { AdventureMap } from './minimap';
 import type { WorldId } from './adventures';
 import type { Beat } from './cinematic';
 import { message } from './locale';
@@ -17,6 +18,7 @@ const storyText:Record<Exclude<Beat,'complete'>,TextKey>={arrival:'storyArrival'
 
 export class UI {
   readonly canvas: HTMLCanvasElement;
+  readonly adventureMap:AdventureMap;
   readonly controlRoot: HTMLElement;
   readonly joystick: HTMLElement;
   readonly knob: HTMLElement;
@@ -84,6 +86,7 @@ export class UI {
         </div>
       </section>
       <div id="confetti" aria-hidden="true"></div>`;
+    this.adventureMap=new AdventureMap(root,(key,values)=>this.t(key,values));
     this.canvas=el<HTMLCanvasElement>('world');
     this.controlRoot=el('controls'); this.joystick=el('joystick'); this.knob=el('knob');
     root.addEventListener('click',event=>{
@@ -122,12 +125,26 @@ export class UI {
     const overlay=el('rotate-screen');
     if(overlay.hidden===!blocked) return;
     overlay.hidden=!blocked;
-    for(const id of ['panel','world','hud','controls','story-controls','story-interact']) el(id).inert=blocked;
+    this.updateInert();
     if(blocked) {
       this.focusBeforeRotation=document.activeElement as HTMLElement;
       overlay.focus({preventScroll:true});
     } else if(this.focusBeforeRotation?.isConnected) this.focusBeforeRotation.focus({preventScroll:true});
   }
+  showAdventureMap(open:boolean) {
+    this.root.dataset.mapOpen=String(open);
+    this.adventureMap.show(open);
+    this.updateInert();
+    this.adventureMap.focus(open);
+  }
+
+  private updateInert() {
+    const portrait=!el('rotate-screen').hidden;
+    const mapOpen=this.root.dataset.mapOpen==='true';
+    for(const id of ['panel','world','hud','controls','story-controls','story-interact','minimap']) el(id).inert=portrait||mapOpen;
+    this.adventureMap.dialog.inert=portrait;
+  }
+
   t(key:TextKey,values?:Record<string,string|number>) { return message(this.current().language,key,values); }
   show(screen:Screen,hasSave=this.saved) {
     this.screen=screen; this.saved=hasSave;
@@ -190,6 +207,7 @@ export class UI {
     document.documentElement.lang=s.language;
   }
   private updateLabels() {
+    this.adventureMap.labels();
     el('banana-label').textContent=this.t(this.world==='beach'?'shells':'bananas');
     this.root.querySelector('.score .fruit')!.textContent=this.world==='beach'?'🐚':'🍌';
     el('banana-number').textContent=this.totals.all+' / 60';
@@ -266,7 +284,7 @@ export class UI {
       case 'pause': panel.innerHTML=this.modal('paused','<div class="stack">'+button('resume','resume','primary','▶')+
         button('worlds','worldMap','secondary')+button('settings','settings','secondary','⚙')+button('restart','restart','secondary','↻')+button('menu','menu','secondary')+'</div>','🌿'); break;
       case 'settings': panel.innerHTML=this.modal('settings',this.settings(),'⚙'); break;
-      case 'how': panel.innerHTML=this.modal('how','<ul class="instructions">'+(['tutorialMove',this.world==='beach'?'beachCollect':'tutorialCollect','tutorialJump','tutorialPath',this.world==='beach'?'beachFinish':'tutorialChest'] as const).map(key=>
+      case 'how': panel.innerHTML=this.modal('how','<ul class="instructions">'+(['tutorialMove',this.world==='beach'?'beachCollect':'tutorialCollect','tutorialJump','tutorialPath',this.world==='beach'?'beachFinish':'tutorialPicnic'] as const).map(key=>
         '<li>'+this.t(key)+'</li>').join('')+'</ul><details><summary>'+this.t('install')+'</summary><p>'+this.t('installHelp')+
         '</p></details>'+button('back','back','primary'),'🍌'); break;
       case 'confirm': panel.innerHTML=this.modal('confirm','<p>'+this.t('confirmBody')+'</p><div class="modal-actions">'+

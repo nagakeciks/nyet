@@ -9,3 +9,5 @@ A tap target and its route remain in world coordinates. The auto turn uses susta
 A spatial grid supplies local camera-only obstruction proxies. Walls, rocks, rails, trunks and landforms contract the arm when they obstruct the sightline. Whole foliage components fade only when eligible geometry still masks the character. Unrelated scenery retains its normal opacity and depth behavior. The camera never changes player coordinates or collisions.
 
 `camera.ts` manages heading and the held movement basis. `view.ts` handles projection, clearance and the renderer. `camera-obstacles.ts` handles obstruction queries and foliage. See [Hybrid Smart Follow findings](HYBRID_CAMERA_REPORT.md).
+
+The responsive viewport applies the same measured container dimensions to the drawing buffer and camera aspect. Photo framing and motion still follow the 3D camera, while the adventure map keeps unrotated world X/Z coordinates. Opening the map resets travel and freezes the view. Noah never participates in camera targets, motion input or obstruction queries. [Responsive rendering](RESPONSIVE_RENDERING.md) · [Mini-map](MINIMAP_SYSTEM.md)

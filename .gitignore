@@ -12,5 +12,6 @@ playwright-report/
 *.blend
 *.glb
 !public/assets/models/monkey-draco.glb
+!public/assets/characters/noah/Noah_Cycling_Mobile.glb
 *.gltf
 *.fbx

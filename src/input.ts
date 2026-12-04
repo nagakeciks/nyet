@@ -8,6 +8,7 @@ const keys: Record<string,[number,number]> = {
 };
 export class Input {
   private keyboard=new Set<string>();
+  private blockedKeys=new Set<string>();
   private directions=new Map<number,[number,number]>();
   private joystickId: number|null=null;
   private stick={x:0,z:0};
@@ -19,13 +20,21 @@ export class Input {
     window.addEventListener('keydown',event=>{
       const interactive=(event.target as HTMLElement | null)?.closest('input, select, textarea, button');
       if (event.code==='Escape') { if(!event.repeat)commands('pause'); return; }
-      if (!this.canMove() || (interactive && event.code==='Space')) return;
+      if (!this.canMove()) {
+        if(keys[event.code]) this.blockedKeys.add(event.code);
+        return;
+      }
+      if(!event.repeat) this.blockedKeys.delete(event.code);
+      if ((interactive&&event.code==='Space')||this.blockedKeys.has(event.code)) return;
       if (keys[event.code] || event.code==='Space' || event.code==='KeyR') event.preventDefault();
       if (keys[event.code]) this.keyboard.add(event.code);
       if (event.code==='Space' && !event.repeat) this.jump=true;
       if (event.code==='KeyR' && !event.repeat && !interactive) commands('restart');
     });
-    window.addEventListener('keyup',event=>this.keyboard.delete(event.code));
+    window.addEventListener('keyup',event=>{
+      this.keyboard.delete(event.code);
+      this.blockedKeys.delete(event.code);
+    });
     window.addEventListener('blur',()=>this.reset());
     screen.orientation?.addEventListener('change',()=>this.reset());
     window.addEventListener('orientationchange',()=>this.reset());
@@ -101,6 +110,7 @@ export class Input {
       for(const id of this.directions.keys()) if(button.hasPointerCapture(id)) button.releasePointerCapture(id);
       button.classList.remove('held');
     }
+    for(const key of this.keyboard) this.blockedKeys.add(key);
     this.keyboard.clear();
     this.directions.clear();
     this.jump=false;
@@ -155,4 +165,9 @@ export function onWorldTap(canvas:HTMLCanvasElement,active:()=>boolean,select:(x
   for(const type of ['contextmenu','dragstart','selectstart']) {
     canvas.addEventListener(type,event=>{ if(active()) event.preventDefault(); });
   }
+  return ()=>{
+    const id=pointer?.id;
+    pointer=undefined;
+    if(id!==undefined&&canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  };
 }

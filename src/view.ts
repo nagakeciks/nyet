@@ -23,7 +23,13 @@ export class View {
   private requested:Quality='auto';
   private selected:Preset='medium';
   private samples:number[]=[];
-  private size={w:1,h:1};
+  private size={w:0,h:0};
+  private pixelRatio=0;
+  private viewportFrame=0;
+  private readonly viewportEvents=new AbortController();
+  private readonly viewportObserver:ResizeObserver;
+  private readonly viewport:HTMLElement;
+  private readonly bufferSize=new T.Vector2();
   private first=true;
   private readonly picker=new T.Raycaster();
   private readonly tap=new T.Vector2();
@@ -64,7 +70,14 @@ export class View {
       checked:this.obstacles?.checked??0,textures:this.renderer.info.memory.textures};
   }
 
+  get viewportStats() {
+    this.renderer.getDrawingBufferSize(this.bufferSize);
+    return {width:this.size.w,height:this.size.h,aspect:this.camera.aspect,pixelRatio:this.pixelRatio,
+      bufferWidth:this.bufferSize.x,bufferHeight:this.bufferSize.y};
+  }
+
   constructor(canvas:HTMLCanvasElement) {
+    this.viewport=canvas.parentElement!;
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});
     this.renderer.outputColorSpace=T.SRGBColorSpace;
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -84,17 +97,37 @@ export class View {
     this.sun.shadow.bias=-.00035;
     this.sun.shadow.normalBias=.035;
     this.configure('medium');
-    this.resize();
-    window.addEventListener('resize',()=>this.resize());
+    this.viewportObserver=new ResizeObserver(this.resize);
+    this.viewportObserver.observe(this.viewport);
+    const options={signal:this.viewportEvents.signal};
+    window.addEventListener('resize',this.scheduleResize,options);
+    window.visualViewport?.addEventListener('resize',this.scheduleResize,options);
+    screen.orientation?.addEventListener('change',this.scheduleResize,options);
+    document.addEventListener('fullscreenchange',this.scheduleResize,options);
   }
 
-  private resize() {
-    const rect=this.renderer.domElement.getBoundingClientRect();
-    this.size={w:Math.max(1,rect.width),h:Math.max(1,rect.height)};
-    this.camera.aspect=this.size.w/this.size.h;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(this.size.w,this.size.h,false);
-  }
+  private scheduleResize=()=>{
+    if(!this.viewportFrame) this.viewportFrame=requestAnimationFrame(()=>{
+      this.viewportFrame=0;
+      this.resize();
+    });
+  };
+
+  private resize=()=>{
+    const w=this.viewport.clientWidth,h=this.viewport.clientHeight;
+    if(w<=0||h<=0) return;
+    const ratio=Math.min(window.devicePixelRatio||1,presets[this.selected].dpr);
+    if(w!==this.size.w||h!==this.size.h) {
+      this.size={w,h};
+      this.camera.aspect=w/h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w,h,false);
+    }
+    if(ratio!==this.pixelRatio) {
+      this.renderer.setPixelRatio(ratio);
+      this.pixelRatio=ratio;
+    }
+  };
 
   setQuality(quality:Quality) {
     this.requested=quality;
@@ -105,7 +138,7 @@ export class View {
   private configure(level:Preset) {
     this.selected=level;
     const preset=presets[level];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,preset.dpr));
+    this.resize();
     this.renderer.shadowMap.enabled=preset.shadow>0;
     this.sun.castShadow=preset.shadow>0;
     if (preset.shadow>0) {
@@ -279,5 +312,10 @@ export class View {
     this.renderer.render(this.scene,this.camera);
   }
 
-  dispose() { this.renderer.dispose(); }
+  dispose() {
+    this.viewportObserver.disconnect();
+    this.viewportEvents.abort();
+    cancelAnimationFrame(this.viewportFrame);
+    this.renderer.dispose();
+  }
 }

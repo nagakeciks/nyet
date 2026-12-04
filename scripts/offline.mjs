@@ -9,6 +9,9 @@ const assets=(await readdir(directory,{recursive:true,withFileTypes:true}))
 if(!assets.includes('/assets/models/monkey-draco.glb')) {
   throw new Error('Copy the authorized Monkey.glb to public/assets/models/monkey-draco.glb before building.');
 }
+if(!assets.includes('/assets/characters/noah/Noah_Cycling_Mobile.glb')) {
+  throw new Error('The authored Noah GLB is missing from the production package.');
+}
 const entry='/';
 const cacheURLs=assets
   .map(asset=>asset==='/index.html'?entry:asset);
