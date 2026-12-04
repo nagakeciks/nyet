@@ -1,5 +1,5 @@
 export interface Point { x: number; z: number }
-export type ZoneId = 'home' | 'forest' | 'mushroom' | 'garden' | 'village';
+export type ZoneId = 'home' | 'forest' | 'mushroom' | 'garden' | 'village' | 'arrival' | 'cove' | 'coconut' | 'crab' | 'sandcastle';
 export interface Zone {
   id: ZoneId;
   path: Point[];
@@ -68,26 +68,27 @@ export function pathDistance(p: Point, path: Point[]) {
   return nearest;
 }
 
-export function zoneAt(p: Point) {
-  let nearest = zones[0];
+export function zoneAt(p: Point, regions=zones) {
+  let nearest = regions[0];
   let best = Infinity;
-  for (const zone of zones) {
+  for (const zone of regions) {
     const score = Math.min(pathDistance(p,zone.path),pathDistance(p,zone.detour)+1);
     if (score < best) { nearest = zone; best = score; }
   }
   return nearest;
 }
 
-export const bananas: BananaSpec[] = zones.flatMap(zone => [
+export const makeCollectibles=(regions:Zone[],prefix=''):BananaSpec[]=>regions.flatMap(zone => [
   ...Array.from({length: zone.mainBananas}, (_, i) => ({
     ...along(zone.path, 0.06 + 0.87 * i / (zone.mainBananas-1)),
-    id: zone.id+'-'+(i+1), zone:zone.id, bonus:false
+    id: prefix+zone.id+'-'+(i+1), zone:zone.id, bonus:false
   })),
   ...Array.from({length: zone.bonusBananas}, (_, i) => ({
     ...along(zone.detour, (i+1)/(zone.bonusBananas+1)),
-    id: zone.id+'-'+(zone.mainBananas+i+1), zone:zone.id, bonus:true
+    id: prefix+zone.id+'-'+(zone.mainBananas+i+1), zone:zone.id, bonus:true
   }))
 ]);
+export const bananas=makeCollectibles(zones);
 export const bananaIds = new Set(bananas.map(banana => banana.id));
 export const totalBananas = bananas.length;
 export const routeDistance = (p: Point) => Math.min(...zones.map(zone =>

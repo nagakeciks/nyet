@@ -14,7 +14,7 @@ Keep TypeScript strict and use seeded procedural scenery. Put level changes into
 
 ## Assets and release
 
-Keep original models intact. Bundle the optimized copy at `public/assets/models/monkey-animated.glb`. Confirm permission before committing or publishing the GLB or other private assets. Preserve existing Git changes and credentials. Use focused commits, avoid force pushes and publish only to the authorized GitHub repository and Cloudflare Worker.
+Keep original models intact. Bundle the authorized Draco runtime at `public/assets/models/monkey-draco.glb` and keep its decoder local. Confirm permission before committing or publishing the GLB or other private assets. Preserve existing Git changes and credentials. Use focused commits, avoid force pushes and publish only to the authorized GitHub repository and Cloudflare Worker.
 
 For deployment, test the production build, check Wrangler account identity, run a dry run and verify the deployed page and asset URLs. Do not write credentials into the repository.
 
@@ -24,6 +24,6 @@ Voice work is preserved at Git commit `bdb3aa4`. The stabilization release omits
 
 Keep walkable routes continuous. Solid railings, houses, trees, rocks and water guards must use collision data. The outside boundary is radius-aware and independent of jump height. The player’s validated ground position is separate from visual animation. Defensive recovery preserves collectibles.
 
-Keep camera collision independent of player collision. Use local sightlines and whole-component fading for actual blockers. Keep the movement reference locked through a continuous gesture and verify the character framing before publishing camera changes.
+Keep camera collision independent of player collision. Allow automatic yaw only on tap routes and keep manual motion screen-relative. Use local sightlines and whole-component fading for actual blockers. Keep the movement reference locked through a continuous gesture and verify the character framing before publishing camera changes.
 
-Keep exploration forgiving, puzzle-free on the main route and independent of jumping. Follow each geometry change with route reachability and boundary tests. Run typecheck, lint, Vitest and Playwright where supported. Before publication, inspect desktop, portrait and landscape screenshots and check both touch schemes, save restoration and the cached production build.
+Keep exploration forgiving, puzzle-free on the main route and independent of jumping. Register each world in adventures.ts and preserve campaign achievements during save migration. Pause both worlds and their stories on portrait touch viewports. Follow each geometry change with route reachability and boundary tests. Run typecheck, lint, Vitest and Playwright where supported. Before publication, inspect desktop, portrait and landscape screenshots and check both touch schemes, save restoration and the cached production build.

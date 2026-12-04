@@ -4,6 +4,6 @@
   Cache-Control: no-cache
 /manifest.webmanifest
   Cache-Control: no-cache
-/assets/models/monkey-animated.glb
+/assets/models/monkey-draco.glb
   Content-Type: model/gltf-binary
   Cache-Control: public, max-age=0, must-revalidate

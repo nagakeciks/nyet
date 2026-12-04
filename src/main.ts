@@ -1,4 +1,5 @@
 import './base.css';
+import './expansion.css';
 import { Game } from './game';
 
 const game=new Game(document.querySelector<HTMLElement>('#app')!);

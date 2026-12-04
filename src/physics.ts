@@ -1,4 +1,4 @@
-import { bounds, bridges, distance, point, spawn } from './level';
+import { bounds as jungleBounds, bridges, distance, point, spawn as jungleSpawn } from './level';
 import type { Point } from './level';
 
 export const motion = {
@@ -29,6 +29,7 @@ export function ground(p: Point) {
 export class CollisionMap {
   private cells = new Map<string, Obstacle[]>();
   private cellSize = 7;
+  constructor(readonly bounds:Point={...jungleBounds},readonly spawn:Point={...jungleSpawn},readonly height=ground) {}
   private key(x: number, z: number) { return x+','+z; }
 
   add(obstacle: Obstacle) {
@@ -46,7 +47,7 @@ export class CollisionMap {
 
   valid(p: Point) {
     const r = motion.radius;
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x)>bounds.x-r || Math.abs(p.z)>bounds.z-r) return false;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x)>this.bounds.x-r || Math.abs(p.z)>this.bounds.z-r) return false;
     const cell = this.cells.get(this.key(Math.floor(p.x/this.cellSize), Math.floor(p.z/this.cellSize))) ?? [];
     return !cell.some(o => {
       if ('radius' in o) return distance(p,o)<o.radius+r;
@@ -67,8 +68,8 @@ function approach(current: number, target: number, amount: number) {
 }
 
 export class PlayerMotion {
-  position = { ...spawn, y: ground(spawn) };
-  safe = { ...spawn };
+  position = { ...jungleSpawn, y: ground(jungleSpawn) };
+  safe = { ...jungleSpawn };
   velocity = point(0,0);
   vertical = 0;
   grounded = true;
@@ -79,11 +80,11 @@ export class PlayerMotion {
   private grace = motion.coyote;
   private accumulator = 0;
 
-  constructor(readonly map: CollisionMap) {}
+  constructor(readonly map: CollisionMap) { this.setPosition(map.spawn); }
 
   setPosition(p: Point) {
-    const target = this.map.valid(p) ? p : spawn;
-    this.position = { ...target, y:ground(target) };
+    const target = this.map.valid(p) ? p : this.map.spawn;
+    this.position = { ...target, y:this.map.height(target) };
     this.safe = { ...target };
     this.velocity = point(0,0);
     this.vertical = 0;
@@ -97,7 +98,7 @@ export class PlayerMotion {
   update(elapsed: number, input: Point, jump: boolean) {
     if (jump) this.buffer = motion.jumpBuffer;
     if (!this.map.valid(this.position) || !Number.isFinite(this.position.y) ||
-        this.position.y < ground(this.position)-.4 || this.position.y > ground(this.position)+4) {
+        this.position.y < this.map.height(this.position)-.4 || this.position.y > this.map.height(this.position)+4) {
       this.setPosition(this.safe);
     }
     this.accumulator += Math.min(Math.max(elapsed,0),motion.catchup);
@@ -137,7 +138,7 @@ export class PlayerMotion {
       this.buffer = this.grace = 0;
       this.grounded = false;
     }
-    const floor = ground(p);
+    const floor = this.map.height(p);
     let landed = false;
     if (this.grounded) p.y = floor;
     else {
@@ -150,8 +151,8 @@ export class PlayerMotion {
     if (this.grounded) this.safe = point(p.x,p.z);
     this.jumpTime = this.grounded ? 0 : this.jumpTime+dt;
     this.landed = landed ? .19 : Math.max(0,this.landed-dt);
-    if (Math.hypot(direction.x,direction.z)>.06) {
-      const angle = Math.atan2(direction.x,direction.z);
+    if (Math.hypot(this.velocity.x,this.velocity.z)>.2) {
+      const angle = Math.atan2(this.velocity.x,this.velocity.z);
       const turn = Math.atan2(Math.sin(angle-this.facing),Math.cos(angle-this.facing));
       this.facing += turn*Math.min(1,12*dt);
     }

@@ -1,4 +1,6 @@
-import { bananaIds, bananas, distance, spawn, totalBananas, zones } from './level';
+import { distance } from './level';
+import { adventures, isWorld } from './adventures';
+import type { WorldDefinition, WorldId } from './adventures';
 import type { Point, ZoneId } from './level';
 import { motion } from './physics';
 import type { CameraMode } from './camera';
@@ -10,16 +12,17 @@ export interface Settings {
   language: Language; music: boolean; effects: boolean;
   controls: 'joystick' | 'buttons'; size: 'small' | 'medium' | 'large';
   opacity: number; deadZone: number; leftHanded: boolean; quality: Quality;
-  tapMove: boolean; camera: CameraDistance; cameraMode:CameraMode;
+  tapMove: boolean; camera: CameraDistance; cameraMode:CameraMode; cameraDrag:boolean;
 }
 export const defaults: Settings = {
   language:'en', music:true, effects:true, controls:'buttons', size:'medium',
   opacity:.94, deadZone:.15, leftHanded:false, quality:'auto',
-  tapMove:true, camera:'normal', cameraMode:'smart'
+  tapMove:true, camera:'normal', cameraMode:'smart', cameraDrag:true
 };
 
 interface StoragePort { getItem(key: string): string|null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export const saveKey = 'nyet.adventure.v1';
+export const progressKey = 'nyet.adventure.v2';
 export const settingsKey = 'nyet.settings.v1';
 
 export interface Progress {
@@ -29,33 +32,95 @@ export interface Progress {
   visited: ZoneId[];
   collected: string[];
   victory: boolean;
+  storyComplete?:boolean;
 }
-export const newProgress = (): Progress => ({
-  version:1, position:{...spawn}, checkpoint:null, visited:[], collected:[], victory:false
+export const newProgress=(world:WorldId='jungle'):Progress=>({
+  version:1,position:{...adventures[world].spawn},checkpoint:null,visited:[],collected:[],victory:false
 });
-const zoneIds = new Set(zones.map(zone => zone.id));
-const isZone = (id: ZoneId) => zoneIds.has(id);
+
+interface Campaign {
+  version:2;
+  lastWorld:WorldId;
+  worlds:Partial<Record<WorldId,Progress>>;
+  completed:Partial<Record<WorldId,true>>;
+}
+const freshCampaign=():Campaign=>({version:2,lastWorld:'jungle',worlds:{},completed:{}});
 
 export class SaveSystem {
-  constructor(private store: StoragePort | null, private valid: (p: Point)=>boolean) {}
-  read(): Progress | null {
+  constructor(private store:StoragePort|null,private valid:(p:Point,world:WorldId)=>boolean) {}
+
+  private validate(raw:Partial<Progress>|null,world:WorldId):Progress|null {
+    if(raw?.version!==1||!Array.isArray(raw.collected)||!Array.isArray(raw.visited)) return null;
+    const definition=adventures[world];
+    const ids=new Set(definition.items.map(item=>item.id));
+    const zones=new Set(definition.zones.map(zone=>zone.id));
+    const collected=[...new Set(raw.collected.filter(id=>ids.has(id)))];
+    const visited=[...new Set(raw.visited.filter(id=>zones.has(id)))];
+    const checkpoint=raw.checkpoint&&zones.has(raw.checkpoint)?raw.checkpoint:null;
+    const fallback=definition.zones.find(zone=>zone.id===checkpoint)?.checkpoint??definition.spawn;
+    const position=raw.position&&this.valid(raw.position,world)?raw.position:fallback;
+    const full=collected.length===definition.items.length;
+    return {version:1,position:{x:position.x,z:position.z},checkpoint,visited,collected,
+      victory:raw.victory===true&&full,...(raw.storyComplete===true&&full?{storyComplete:true}:{})};
+  }
+
+  private campaign():Campaign {
     try {
-      const raw = JSON.parse(this.store?.getItem(saveKey) ?? 'null') as Partial<Progress> | null;
-      if (raw?.version!==1 || !Array.isArray(raw.collected) || !Array.isArray(raw.visited)) return null;
-      const collected = [...new Set(raw.collected.filter(id => bananaIds.has(id)))];
-      const visited = [...new Set(raw.visited.filter(isZone))];
-      const checkpoint = raw.checkpoint && isZone(raw.checkpoint) ? raw.checkpoint : null;
-      const fallback = zones.find(zone => zone.id===checkpoint)?.checkpoint ?? spawn;
-      const position = raw.position && this.valid(raw.position) ? raw.position : fallback;
-      return { version:1, position:{x:position.x,z:position.z}, checkpoint, visited, collected,
-        victory: raw.victory===true && collected.length===totalBananas };
-    } catch { return null; }
+      const raw=JSON.parse(this.store?.getItem(progressKey)??'null') as Partial<Campaign>|null;
+      if(raw?.version===2) {
+        const data=freshCampaign();
+        const jungle=this.validate(raw.worlds?.jungle??null,'jungle');
+        const beach=this.validate(raw.worlds?.beach??null,'beach');
+        if(jungle) data.worlds.jungle=jungle;
+        if(beach) data.worlds.beach=beach;
+        if(jungle?.storyComplete||raw.completed?.jungle===true) data.completed.jungle=true;
+        if(beach?.storyComplete||raw.completed?.beach===true) data.completed.beach=true;
+        if(isWorld(raw.lastWorld)&&(raw.lastWorld==='jungle'||data.completed.jungle)) data.lastWorld=raw.lastWorld;
+        return data;
+      }
+    } catch { /* fall back to the original save */ }
+    const data=freshCampaign();
+    try {
+      const old=this.validate(JSON.parse(this.store?.getItem(saveKey)??'null'),'jungle');
+      if(old) {
+        delete old.storyComplete;
+        data.worlds.jungle=old;
+        this.flush(data);
+      }
+    } catch { /* no recoverable legacy save */ }
+    return data;
   }
-  write(progress: Progress) {
-    try { this.store?.setItem(saveKey,JSON.stringify(progress)); } catch { /* browsing without storage */ }
+
+  private flush(data:Campaign) {
+    try { this.store?.setItem(progressKey,JSON.stringify(data)); } catch { /* browser storage unavailable */ }
   }
-  clear() {
-    try { this.store?.removeItem(saveKey); } catch { /* browsing without storage */ }
+
+  read(world:WorldId='jungle') { return this.campaign().worlds[world]??null; }
+  last() { return this.campaign().lastWorld; }
+  completed(world:WorldId) { return this.campaign().completed[world]===true; }
+
+  unlocked(world:WorldId) {
+    const prerequisite=adventures[world].prerequisite;
+    return !prerequisite||this.completed(prerequisite);
+  }
+
+  enter(world:WorldId) {
+    const data=this.campaign();
+    data.lastWorld=world;
+    this.flush(data);
+  }
+
+  write(progress:Progress,world:WorldId='jungle') {
+    const data=this.campaign();
+    data.worlds[world]=progress;
+    if(progress.storyComplete&&progress.collected.length===adventures[world].items.length) data.completed[world]=true;
+    this.flush(data);
+  }
+
+  clear(world:WorldId='jungle') {
+    const data=this.campaign();
+    delete data.worlds[world];
+    this.flush(data);
   }
   settings(): Settings {
     try {
@@ -68,7 +133,7 @@ export class SaveSystem {
         opacity: typeof raw.opacity==='number' && Number.isFinite(raw.opacity) ? Math.max(.4,Math.min(1,raw.opacity)) : defaults.opacity,
         deadZone: typeof raw.deadZone==='number' && Number.isFinite(raw.deadZone) ? Math.max(.04,Math.min(.35,raw.deadZone)) : defaults.deadZone,
         tapMove:raw.tapMove!==false, camera:raw.camera==='close'||raw.camera==='wide'?raw.camera:'normal',
-        cameraMode:raw.cameraMode==='fixed'?'fixed':'smart',
+        cameraMode:raw.cameraMode==='fixed'?'fixed':'smart', cameraDrag:raw.cameraDrag!==false,
         leftHanded:raw.leftHanded===true, music:raw.music!==false, effects:raw.effects!==false,
         quality: raw.quality==='low'||raw.quality==='medium'||raw.quality==='high' ? raw.quality : 'auto'
       };
@@ -81,27 +146,32 @@ export class SaveSystem {
 
 export class Adventure {
   readonly ids: Set<string>;
-  constructor(readonly progress: Progress) { this.ids = new Set(progress.collected); }
+  private readonly allowed:Set<string>;
+  constructor(readonly progress:Progress,readonly definition:WorldDefinition=adventures.jungle) {
+    this.ids=new Set(progress.collected);
+    this.allowed=new Set(definition.items.map(item=>item.id));
+  }
   collect(id: string) {
-    if (!bananaIds.has(id) || this.ids.has(id)) return false;
+    if (!this.allowed.has(id) || this.ids.has(id)) return false;
     this.ids.add(id);
     this.progress.collected.push(id);
     return true;
   }
   collectNear(p: Point) {
-    return bananas.filter(b => !this.ids.has(b.id) && distance(b,p)<motion.collectionRadius && this.collect(b.id));
+    return this.definition.items.filter(b => !this.ids.has(b.id) && distance(b,p)<motion.collectionRadius && this.collect(b.id));
   }
-  zoneCount(id: ZoneId) { return bananas.filter(b => b.zone===id && this.ids.has(b.id)).length; }
+  zoneCount(id: ZoneId) { return this.definition.items.filter(b => b.zone===id && this.ids.has(b.id)).length; }
   checkpoint(id: ZoneId) {
     if (this.progress.visited.includes(id)) return false;
     this.progress.visited.push(id);
     this.progress.checkpoint=id;
     return true;
   }
-  get remaining() { return totalBananas-this.ids.size; }
+  get remaining() { return this.definition.items.length-this.ids.size; }
   win() {
-    if (this.remaining!==0 || this.progress.victory) return false;
+    if (this.remaining!==0 || this.progress.storyComplete) return false;
     this.progress.victory=true;
+    this.progress.storyComplete=true;
     return true;
   }
 }

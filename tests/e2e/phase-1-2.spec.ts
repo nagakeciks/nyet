@@ -13,12 +13,12 @@ const projection=(page:Page,x:number,z:number,offset=0)=>page.evaluate(({x,z,off
   return debug.nyetProject(x,z,offset);
 },{x,z,offset});
 
-test('bundled Meshopt rig, running limbs, idle, and one-shot jump',async({page,browserName},info)=>{
+test('bundled Draco rig, running limbs, idle, and one-shot jump',async({page,browserName},info)=>{
   test.skip(browserName!=='webkit','Use the accelerated WebKit renderer for pose sampling.');
   await page.setViewportSize({width:1366,height:768});
   await open(page);
   const loaded=await phase(page);
-  expect(loaded.clips.map(c=>c.name)).toEqual(['Running','Walking','Jump_Over_Obstacle']);
+  expect(loaded.clips.map(c=>c.name)).toEqual(['Running','Walking','Jump_Over_Obstacle','eating']);
   expect(loaded.clips[2].duration).toBeCloseTo(2);
   await begin(page);
   await expect.poll(async()=> (await phase(page)).clip).toBe('Idle');
@@ -77,8 +77,8 @@ test('canvas picking goes around a fence, rejects a long press and yields to key
 test('phone tap, icon-only controls, and slow analog walking',async({browser,browserName},info)=>{
   test.skip(browserName!=='chromium','Touch input uses Chromium CDP.');
   const context=await browser.newContext({
-    baseURL:'http://127.0.0.1:4175',viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1,
-    recordVideo:{dir:info.outputPath('recordings'),size:{width:390,height:844}}
+    baseURL:'http://127.0.0.1:4175',viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1,
+    recordVideo:{dir:info.outputPath('recordings'),size:{width:844,height:390}}
   });
   try {
     const page=await context.newPage();
@@ -101,7 +101,7 @@ test('phone tap, icon-only controls, and slow analog walking',async({browser,bro
     const fruit=bananas[0];
     await expect.poll(async()=>{
       const screen=await projection(page,fruit.x,fruit.z,.82);
-      return screen.visible&&screen.x>42&&screen.x<348;
+      return screen.visible&&screen.x>140&&screen.x<704;
     },{timeout:10000}).toBe(true);
     const target=await projection(page,fruit.x,fruit.z,.82);
     await page.touchscreen.tap(target.x,target.y);

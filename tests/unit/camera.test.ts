@@ -14,14 +14,18 @@ describe('follow heading and controls',()=>{
     drive(15,-Math.PI/2);
     expect(camera.yaw).toBe(0);
     drive(45,-Math.PI/2);
-    expect(camera.yaw).toBeGreaterThan(.75);
+    expect(camera.yaw).toBeGreaterThan(.60);
     expect(camera.yaw).toBeLessThan(1.4);
     const still=camera.yaw;
     drive(50,0,false);
     expect(camera.yaw).toBe(still);
     camera.mode='fixed';
     drive(180,0);
-    expect(camera.yaw).toBeCloseTo(0,2);
+    expect(camera.yaw).toBe(still);
+    camera.recenter();
+    camera.interrupt(.45);
+    drive(30,-Math.PI/2,false);
+    expect(camera.yaw).toBeCloseTo(.45);
   });
   it('takes the short route across the signed-angle seam',()=>{
     expect(angleDelta(Math.PI-.15,-Math.PI+.15)).toBeCloseTo(.3);

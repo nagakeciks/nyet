@@ -1,92 +1,189 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { RigAnimation, supplied } from './animation';
+import type { StoryPose } from './animation';
+import type { Point } from './level';
 import type { PlayerMotion } from './physics';
+import { banana } from './objects';
 
-export const modelURL='/assets/models/monkey-animated.glb';
-
+export const modelURL='/assets/models/monkey-draco.glb';
 export async function loadMonkey(progress:(value:number)=>void) {
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const model=await loader.loadAsync(modelURL,event=>{
-    const total=event.total || 8195204;
-    progress(Math.min(.86,event.loaded/total*.86));
+  const draco=new DRACOLoader().setDecoderPath('/assets/decoders/draco/').setWorkerLimit(1);
+  try {
+    const model=await new GLTFLoader().setDRACOLoader(draco).loadAsync(modelURL,event=>{
+      progress(Math.min(.86,event.loaded/(event.total||14196316)*.86));
+    });
+    let rigged=false;
+    model.scene.traverse(child=>{
+      if(child instanceof T.SkinnedMesh && child.material instanceof T.MeshStandardMaterial) {
+        rigged ||= child.skeleton.bones.length===32&&!!(child.material.map&&child.material.normalMap&&child.material.roughnessMap);
+      }
+    });
+    const names=new Set(model.animations.map(clip=>clip.name));
+    if(!rigged||[...Object.values(supplied),'eating'].some(name=>!names.has(name))) throw new Error('Incomplete monkey rig or animations');
+    return model;
+  } finally { draco.dispose(); }
+}
+
+const rigHeight=2.27;
+const seatSamples=12;
+interface Template {
+  scale:number;
+  center:T.Vector3;
+  bottom:number;
+  floor:number[];
+  materials:Map<T.MeshStandardMaterial,T.MeshStandardMaterial>;
+}
+const templates=new WeakMap<GLTF,Template>();
+function template(model:GLTF) {
+  const previous=templates.get(model);
+  if(previous) return previous;
+  const pose=clone(model.scene);
+  pose.updateMatrixWorld(true);
+  const box=new T.Box3().setFromObject(pose,true);
+  const center=box.getCenter(new T.Vector3());
+  const bottom=box.min.y,scale=rigHeight/(box.max.y-bottom);
+  const eating=model.animations.find(clip=>clip.name==='eating')!;
+  const mixer=new T.AnimationMixer(pose);
+  mixer.clipAction(eating).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
+  const floor=Array.from({length:seatSamples+1},(_,index)=>{
+    mixer.setTime(index/seatSamples*(eating.duration-.001));
+    pose.updateMatrixWorld(true);
+    return (box.setFromObject(pose,true).min.y-bottom)*scale;
   });
-  let rigged=false;
-  model.scene.traverse(child=>{
-    if(child instanceof T.SkinnedMesh && child.material instanceof T.MeshStandardMaterial) {
-      rigged ||= !!(child.skeleton.bones.length && child.material.map && child.material.normalMap && child.material.roughnessMap);
-    }
-  });
-  const names=new Set(model.animations.map(clip=>clip.name));
-  if(!rigged || Object.values(supplied).some(name=>!names.has(name))) {
-    throw new Error('The monkey rig, textures or supplied motion clips are incomplete.');
+  mixer.stopAllAction();
+  pose.traverse(child=>{if(child instanceof T.SkinnedMesh) child.skeleton.dispose();});
+  const result={scale,center,bottom,floor,materials:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>()};
+  templates.set(model,result);
+  return result;
+}
+
+let shadowTexture:T.CanvasTexture|undefined;
+const shadowGeometry=new T.PlaneGeometry(2.4,1.65);
+function contactShadow() {
+  if(!shadowTexture) {
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=64;
+    const ctx=canvas.getContext('2d')!;
+    const gradient=ctx.createRadialGradient(32,32,0,32,32,31);
+    gradient.addColorStop(0,'rgba(37,52,23,.5)');
+    gradient.addColorStop(.45,'rgba(37,52,23,.38)');
+    gradient.addColorStop(1,'rgba(37,52,23,0)');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+    shadowTexture=new T.CanvasTexture(canvas);
   }
-  return model;
+  const material=new T.MeshBasicMaterial({map:shadowTexture,depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:-2});
+  const shadow=new T.Mesh(shadowGeometry,material);
+  shadow.rotation.x=-Math.PI/2;
+  return shadow;
 }
 
 export class Character {
   readonly root=new T.Group();
   readonly visual=new T.Group();
-  readonly height=2.27;
+  readonly height=rigHeight;
   readonly animation:RigAnimation;
   readonly clips:{name:string;duration:number}[];
-  private readonly shadow:T.Mesh;
+  private readonly data:Template;
+  private readonly shadow=contactShadow();
   private readonly limb?:T.Object3D;
+  private readonly rig:T.Object3D;
+  private readonly snack=banana();
+  private accessory?:T.Group;
   get limbPose() { return this.limb?.quaternion.toArray()??[]; }
 
-  constructor(model:GLTF) {
-    const object=model.scene;
-    object.updateMatrixWorld(true);
-    const box=new T.Box3().setFromObject(object,true);
-    const center=box.getCenter(new T.Vector3());
-    const scale=this.height/(box.max.y-box.min.y);
-    object.scale.setScalar(scale);
-    object.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
-    const characterMaterials=new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>();
-    object.traverse(child=>{
+  constructor(model:GLTF,colour?:number) {
+    this.rig=clone(model.scene);
+    this.data=template(model);
+    const {scale,center,bottom,materials}=this.data;
+    this.rig.scale.setScalar(scale);
+    this.rig.position.set(-center.x*scale,-bottom*scale,-center.z*scale);
+    this.rig.traverse(child=>{
       if(!(child instanceof T.SkinnedMesh)) return;
       if(child.material instanceof T.MeshStandardMaterial) {
         const source=child.material;
-        let material=characterMaterials.get(source);
+        let material=materials.get(source);
         if(!material) {
           material=source.clone();
           material.emissive.set(0xffeddc);
           material.emissiveIntensity=.027;
-          characterMaterials.set(source,material);
+          materials.set(source,material);
         }
         child.material=material;
       }
-      child.castShadow=true;
+      child.castShadow=colour===undefined;
       child.receiveShadow=true;
-      // The jumping pose can extend past the rest-pose skin bounds.
       child.frustumCulled=false;
     });
-    this.visual.add(object);
-    this.root.add(this.visual);
-    this.limb=object.getObjectByName('mixamorigLeftLeg');
+    this.visual.add(this.rig);
+    this.root.add(this.visual,this.shadow);
+    this.limb=this.rig.getObjectByName('mixamorigLeftLeg');
     this.clips=model.animations.map(clip=>({name:clip.name,duration:clip.duration}));
-    this.animation=new RigAnimation(object,model.animations);
+    this.animation=new RigAnimation(this.rig,model.animations);
+    const palm=this.rig.getObjectByName('mixamorigRightHand');
+    if(palm) {
+      this.snack.scale.setScalar(.12/scale);
+      this.snack.position.set(-.012,.017,.019);
+      this.snack.rotation.set(-.3,.55,Math.PI*.43);
+      palm.add(this.snack);
+    }
+    this.snack.visible=false;
+    if(colour!==undefined) this.makeScarf(colour);
+  }
 
-    const canvas=document.createElement('canvas');
-    canvas.width=64; canvas.height=64;
-    const ctx=canvas.getContext('2d')!;
-    const gradient=ctx.createRadialGradient(32,32,0,32,32,31);
-    gradient.addColorStop(0,'rgba(37,52,23,.5)');gradient.addColorStop(.45,'rgba(37,52,23,.38)');
-    gradient.addColorStop(1,'rgba(37,52,23,0)');
-    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
-    this.shadow=new T.Mesh(new T.PlaneGeometry(2.4,1.65),
-      new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:-2}));
-    this.shadow.rotation.x=-Math.PI/2;
-    this.root.add(this.shadow);
+  private makeScarf(colour:number) {
+    const neck=this.rig.getObjectByName('mixamorigSpine2');
+    if(!neck) return;
+    const material=new T.MeshStandardMaterial({color:colour,roughness:.89});
+    const knot=new T.Mesh(new T.SphereGeometry(.033,10,6),material);
+    const band=new T.Mesh(new T.TorusGeometry(.10,.024,6,14),material);
+    band.rotation.x=Math.PI/2;
+    band.scale.y=.8;
+    band.position.y=.08;
+    knot.position.set(-.035,.065,.103);
+    const tail=new T.Mesh(new T.BoxGeometry(.049,.094,.015),material);
+    tail.position.set(-.056,.015,.104);
+    tail.rotation.z=-.22;
+    this.accessory=new T.Group();
+    this.accessory.add(band,knot,tail);
+    neck.add(this.accessory);
+  }
+
+  story(p:Point,floor:number,facing:number,pose:StoryPose,hasBanana:boolean,dt:number,pace=1) {
+    this.root.position.set(p.x,floor,p.z);
+    this.shadow.position.y=.032;
+    this.visual.rotation.y=facing;
+    this.snack.visible=hasBanana;
+    this.animation.story(pose,dt,pace);
+    if(pose==='sit'||pose==='eat') {
+      const frame=T.MathUtils.clamp(this.animation.time/2.966667*seatSamples,0,seatSamples);
+      const i=Math.floor(frame);
+      this.visual.position.y=-T.MathUtils.lerp(this.data.floor[i],this.data.floor[Math.min(i+1,seatSamples)],frame-i);
+    } else this.visual.position.y=0;
   }
 
   update(m:PlayerMotion,floor:number,dt:number,menu:boolean,celebrating:boolean) {
     this.root.position.set(m.position.x,m.position.y,m.position.z);
     this.shadow.position.y=floor-m.position.y+.035;
+    this.visual.position.y=0;
     this.visual.rotation.y=menu?.33:m.facing;
+    this.snack.visible=false;
     const speed=menu?0:Math.hypot(m.velocity.x,m.velocity.z);
     this.animation.update(speed,!menu&&(!m.grounded||m.landed>.025),celebrating,dt);
+  }
+
+  dispose() {
+    this.animation.dispose();
+    this.rig.traverse(child=>{if(child instanceof T.SkinnedMesh) child.skeleton.dispose();});
+    this.shadow.material.dispose();
+    const materials=new Set<T.Material>();
+    this.accessory?.traverse(child=>{
+      if(child instanceof T.Mesh) { child.geometry.dispose(); materials.add(child.material as T.Material); }
+    });
+    for(const material of materials) material.dispose();
+    this.root.removeFromParent();
   }
 }

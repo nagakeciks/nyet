@@ -13,14 +13,26 @@ test('representative responsive layouts and orientation changes',async({browser}
   const layoutSizes=sizes;
   for(const [w,h,label] of layoutSizes) {
     const context=await browser.newContext({
-      baseURL:'http://127.0.0.1:4175',viewport:{width:w,height:h},hasTouch:w<1300,deviceScaleFactor:1,
+      baseURL:'http://127.0.0.1:4175',viewport:{width:w,height:h},hasTouch:w<1300,isMobile:w<1300,deviceScaleFactor:1,
       serviceWorkers:'block'
     });
     try {
       const page=await context.newPage();
       await open(page);
       if(label==='phone-portrait') await page.screenshot({path:info.outputPath(label+'-menu.png')});
-      await begin(page);
+      if(w<h) {
+        await page.getByRole('button',{name:'Start Adventure'}).click();
+        await expect(page.getByRole('heading',{name:'Turn your device to play!'})).toBeVisible();
+        const {position}=await snapshot(page);
+        await page.keyboard.down('ArrowRight');
+        await page.waitForTimeout(200);
+        await page.keyboard.up('ArrowRight');
+        expect((await snapshot(page)).position).toEqual(position);
+        await page.screenshot({path:info.outputPath((w<h?label+'-resumed':label)+'.png')});
+        await page.setViewportSize({width:h,height:w});
+        await expect(page.locator('#jump')).toBeVisible();
+        expect((await snapshot(page)).screen).toBe('game');
+      } else await begin(page);
       await expect(page.locator('#hud')).toBeVisible();
       if(w<1300) {
         await expect(page.locator('#dpad')).toBeVisible();
@@ -31,12 +43,8 @@ test('representative responsive layouts and orientation changes',async({browser}
         return r.right<=innerWidth && r.left>=0;
       }));
       expect(fit,label).toBe(true);
-      await page.screenshot({path:info.outputPath(label+'.png')});
-      if(label==='phone-portrait') {
-        await page.setViewportSize({width:h,height:w});
-        await expect(page.locator('#jump')).toBeInViewport();
-        expect((await snapshot(page)).screen).toBe('game');
-      }
+      await page.screenshot({path:info.outputPath((w<h?label+'-resumed':label)+'.png')});
+
     } finally { await context.close(); }
   }
 });
@@ -45,6 +53,7 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
   await open(page);
   const manifest=await (await request.get('/manifest.webmanifest')).json();
   expect(manifest.display).toBe('standalone');
+  expect(manifest.orientation).toBe('landscape');
   expect(manifest.icons.map((icon:{sizes:string})=>icon.sizes)).toEqual(['192x192','512x512']);
   await page.getByRole('button',{name:'Settings'}).click();
   await page.locator('[data-setting=language]').selectOption('ms');
@@ -58,7 +67,8 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
     const cache=await caches.open(keys[0]);
     return (await cache.keys()).map(req=>new URL(req.url).pathname);
   });
-  expect(files).toContain('/assets/models/monkey-animated.glb');
+  expect(files).toContain('/assets/models/monkey-draco.glb');
+  expect(files).toContain('/assets/decoders/draco/draco_decoder.wasm');
   expect(files).toContain('/');
   const cachedHome=await page.evaluate(async()=>{
     const response=await caches.match('/');
@@ -76,11 +86,11 @@ test('Malay settings, app manifest, complete precache and offline GLB reload',as
 });
 
 test('missing monkey shows friendly retry instead of starting a replacement',async({page})=>{
-  await page.route('**/assets/models/monkey-animated.glb',route=>route.abort());
+  await page.route('**/assets/models/monkey-draco.glb',route=>route.abort());
   await page.goto('/?qa');
   await expect(page.getByText('The jungle couldn’t load. Check your connection and try again.')).toBeVisible({timeout:30000});
   expect((await snapshot(page)).actualMonkey).toBe(false);
-  await page.unroute('**/assets/models/monkey-animated.glb');
+  await page.unroute('**/assets/models/monkey-draco.glb');
   await page.getByRole('button',{name:'Try Again'}).click();
   await expect(page.getByRole('button',{name:'Start Adventure'})).toBeVisible({timeout:30000});
 });

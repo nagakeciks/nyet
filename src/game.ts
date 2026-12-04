@@ -1,215 +1,304 @@
 import * as T from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { adventures, adventureZone, isWorld, worldIds } from './adventures';
+import type { WorldId } from './adventures';
 import { Audio } from './audio';
 import { Character, loadMonkey } from './character';
-import { Input, onWorldTap } from './input';
 import { MovementReference } from './camera';
+import { Cinematic } from './cinematic';
 import { Destination } from './destination';
 import { PickupEffects } from './effects';
-import { bananas, chest, distance, point, spawn, totalBananas, zoneAt, zones } from './level';
+import { disposeScenery } from './environment';
+import type { Environment } from './environment';
+import { Input, onWorldTap } from './input';
+import type { MovementSource } from './input';
+import { distance, point } from './level';
 import type { BananaSpec, Point } from './level';
 import { Navigation } from './navigation';
+import { LandscapeGate } from './orientation';
 import { Adventure, defaults, newProgress, SaveSystem } from './persistence';
 import type { Progress, Settings } from './persistence';
-import { ground, PlayerMotion } from './physics';
-import { makeCollision } from './scenery-data';
+import { PlayerMotion } from './physics';
+import { StoryScene } from './story-scene';
 import { UI } from './ui';
 import type { Screen } from './ui';
 import { View } from './view';
 import { World } from './world';
 
-const chestReach=2.5;
-function storage() {
-  try {return window.localStorage;} catch { return null; }
-}
+function storage() { try {return window.localStorage;} catch {return null;} }
 export class Game {
-  private map=makeCollision();
-  private readonly destination=new Destination(p=>this.map.valid(p));
-  private readonly movementFrame=new MovementReference();
-  private destinationRing?:T.Mesh;
-  private save=new SaveSystem(storage(),p=>this.map.valid(p));
+  private readonly maps={jungle:adventures.jungle.collision(),beach:adventures.beach.collision()};
+  private worldId:WorldId='jungle';
+  private get definition() { return adventures[this.worldId]; }
+  private get map() { return this.maps[this.worldId]; }
+  private readonly save=new SaveSystem(storage(),(p,id)=>this.maps[id].valid(p));
   private settings=this.save.settings();
   private player=new PlayerMotion(this.map);
+  private readonly destination=new Destination(p=>this.map.valid(p));
+  private readonly movementFrame=new MovementReference();
+  private readonly effects=new PickupEffects();
   private adventure=new Adventure(newProgress());
   private state:Screen='loading';
   private panelReturn:Screen='menu';
+  private mapReturn:Screen='menu';
   private screenBeforeConfirm:Screen='menu';
+  private restartWorld:WorldId='jungle';
   private view?:View;
-  private world?:World;
+  private world?:Environment;
   private character?:Character;
+  private model?:GLTF;
+  private settingWorld=false;
+  private storyScene?:StoryScene;
+  private cinematic?:Cinematic;
+  private gameplayYaw=0;
   private readonly ui:UI;
   private readonly audio:Audio;
   private readonly input:Input;
+  private readonly landscape:LandscapeGate;
+  private orientationBlocked=false;
   private nav?:Navigation;
-  private hint?:{ target:Point; points:Point[] };
+  private hint?:{target:Point;points:Point[]};
   private arrow?:T.Group;
-  private readonly effects=new PickupEffects();
-  private chestTutorialUntil=0;
+  private destinationRing?:T.Mesh;
   private time=0;
   private activeTime=0;
   private moved=0;
-  private cameraTravel=false;
-  private chestNearby=false;
-  private chestTutored=false;
+  private endingNearby=false;
   private celebrationUntil=0;
   private frameStamp=0;
   private frames=0;
   private seconds=0;
   private loop=0;
+  private cameraTravel=false;
+  private movementSource:MovementSource='none';
   private soundRestore={music:true,effects:true};
 
   constructor(root:HTMLElement) {
     this.ui=new UI(root,()=>this.settings,a=>this.command(a),(key,value)=>this.change(key,value));
-    this.audio=new Audio(()=>this.settings,()=>this.state==='menu'||this.state==='game'||this.state==='victory');
-    this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.state==='game',a=>this.command(a));
+    this.audio=new Audio(()=>this.settings,()=>!this.orientationBlocked&&['menu','game','story','victory'].includes(this.state));
+    this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.canMove(),a=>this.command(a));
     this.input.deadZone=this.settings.deadZone;
-    onWorldTap(this.ui.canvas,()=>this.state==='game',(x,y)=>this.selectDestination(x,y));
-    window.addEventListener('blur',()=>this.cancelAutomation(true));
-    screen.orientation?.addEventListener('change',()=>this.cancelAutomation(true));
-    window.addEventListener('orientationchange',()=>this.cancelAutomation(true));
+    this.landscape=new LandscapeGate(()=>this.syncOrientation());
+    onWorldTap(this.ui.canvas,()=>this.canMove(),(x,y)=>this.selectDestination(x,y),delta=>{
+      if(this.settings.cameraDrag&&this.movementSource==='none'&&!this.destination.target&&this.player.grounded&&
+        Math.hypot(this.player.velocity.x,this.player.velocity.z)<.18) this.view?.drag(delta);
+    });
+    window.addEventListener('blur',()=>{if(this.state==='game') this.cancelAutomation(true);});
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){this.cancelAutomation(true);this.persist();this.audio.suspend();}
-      else {this.frameStamp=0; if(this.state==='game'||this.state==='menu') this.audio.resume();}
+      this.frameStamp=0;
+      if(document.hidden) {this.input.reset();this.cancelAutomation(true);this.persist();this.audio.suspend();}
+      else if(!this.orientationBlocked) this.audio.resume();
     });
     window.addEventListener('pagehide',event=>{
       this.cancelAutomation(true);
       this.persist();
-      if(!event.persisted) {
-        cancelAnimationFrame(this.loop);
-        this.view?.dispose();
-      }
+      if(!event.persisted) {cancelAnimationFrame(this.loop);this.view?.dispose();}
     });
     this.ui.canvas.addEventListener('webglcontextlost',event=>{
-      event.preventDefault(); this.persist(); this.fail('contextError');
+      event.preventDefault();this.persist();this.fail('contextError');
     });
     if(new URLSearchParams(location.search).has('qa')) Object.assign(window,{
-      nyetProject:(x:number,z:number,offset=0)=>this.view?.project(x,ground(point(x,z))+offset,z),
+      nyetProject:(x:number,z:number,offset=0)=>this.view?.project(x,this.map.height(point(x,z))+offset,z),
       nyetQA:()=>({
-      position:{...this.player.position}, velocity:{...this.player.velocity}, grounded:this.player.grounded,
-      screen:this.state, collected:[...this.adventure.ids], checkpoints:[...this.adventure.progress.visited],
-      actualMonkey:!!this.character, victory:this.adventure.progress.victory,
-      fps:this.seconds?this.frames/this.seconds:0, drawCalls:this.view?.renderer.info.render.calls,
-      triangles:this.view?.renderer.info.render.triangles, camera:this.view?.cameraStats,facing:this.player.facing, quality:this.view?.low?'low':'standard',
-      hint:this.hint?.points.map(p=>({...p}))??[],
-      destination:this.destination.target?{...this.destination.target}:null,
-      clips:this.character?.clips??[], clip:this.character?.animation.clip,
-      playbackRate:this.character?.animation.rate, limbPose:this.character?.limbPose,
-      projectedHeight:this.character&&this.view?
-        this.view.project(this.player.position.x,this.player.position.y,this.player.position.z).y-
-        this.view.project(this.player.position.x,this.player.position.y+this.character.height,this.player.position.z).y:0
-    })});
+        world:this.worldId,position:{...this.player.position},velocity:{...this.player.velocity},grounded:this.player.grounded,
+        screen:this.state,collected:[...this.adventure.ids],checkpoints:[...this.adventure.progress.visited],
+        actualMonkey:!!this.character,victory:this.adventure.progress.storyComplete===true,
+        orientationBlocked:this.orientationBlocked,story:this.cinematic?.beat??null,storyTime:this.cinematic?.elapsed??0,
+        cast:this.storyScene?.clips??[],unlocked:worldIds.filter(id=>this.save.unlocked(id)),
+        fps:this.seconds?this.frames/this.seconds:0,drawCalls:this.view?.renderer.info.render.calls,triangles:this.view?.renderer.info.render.triangles,
+        camera:this.view?.cameraStats,movementSource:this.movementSource,facing:this.player.facing,quality:this.view?.low?'low':'standard',
+        hint:this.hint?.points.map(p=>({...p}))??[],destination:this.destination.target?{...this.destination.target}:null,
+        clips:this.character?.clips??[],clip:this.character?.animation.clip,playbackRate:this.character?.animation.rate,
+        limbPose:this.character?.limbPose,
+        projectedHeight:this.character&&this.view?this.view.project(this.player.position.x,this.player.position.y,this.player.position.z).y-
+          this.view.project(this.player.position.x,this.player.position.y+this.character.height,this.player.position.z).y:0
+      })
+    });
+  }
+
+  private canMove() { return this.state==='game'&&!this.orientationBlocked; }
+  private syncOrientation() {
+    const active=['game','pause','story','victory'].includes(this.state);
+    const pausePanel=(this.state==='settings'||this.state==='how')&&this.panelReturn==='pause';
+    const adventureModal=this.state==='confirm'&&this.screenBeforeConfirm==='pause'||
+      this.state==='worlds'&&this.mapReturn!=='menu';
+    const blocked=this.landscape.blocked&&(active||pausePanel||adventureModal);
+    if(blocked===this.orientationBlocked) return;
+    this.orientationBlocked=blocked;
+    this.input.reset();this.cancelAutomation(true);this.frameStamp=0;
+    this.ui.rotate(blocked);
+    if(blocked) {this.persist();this.audio.suspend();}
+    else if(!document.hidden) this.audio.resume();
   }
 
   async start() {
     this.show('loading');
-    try { this.view ??=new View(this.ui.canvas); }
-    catch { this.fail('webglError'); return; }
+    try { this.view??=new View(this.ui.canvas); }
+    catch { this.fail('webglError');return; }
     try {
-      const gltf=await loadMonkey(value=>{ if(this.state==='loading') this.ui.loading(value); });
+      this.model=await loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);});
       if(this.state!=='loading') return;
-      this.ui.loading(.9);
-      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-      this.character=new Character(gltf);
-      this.world=new World();
+      this.character=new Character(this.model);
       this.arrow=this.makeArrow();
       this.destinationRing=this.makeDestinationRing();
-      this.view.scene.add(this.world.root,this.character.root,this.arrow,this.effects.mesh,this.destinationRing);
+      this.view.scene.add(this.character.root,this.arrow,this.effects.mesh,this.destinationRing);
       this.view.setDistance(this.settings.camera);
       this.view.setMode(this.settings.cameraMode);
-      this.view.setObstructions(this.world.cameraObstacles);
       this.view.setQuality(this.settings.quality);
-      this.world.language(this.settings.language);
-      this.player.setPosition(spawn);
-      const floor=ground(spawn);
-      this.character.update(this.player,floor,0,true,false);
-      this.world.update(0,spawn,this.adventure.ids,false,this.view.low);
-      this.view.frame(this.player.position,floor,0,true);
-      this.ui.loading(1);
-      this.show('menu');
+      this.ui.loading(.91);
+      await this.openWorld('jungle',false);
       this.loop=requestAnimationFrame(this.frame);
     } catch(error) {
-      console.warn('NYET could not load the jungle',error);
+      console.warn('NYET could not start the adventure',error);
       this.fail('loadError');
     }
   }
 
+  private async openWorld(id:WorldId,play:boolean) {
+    if(!this.model||!this.character||!this.view||this.settingWorld||!this.save.unlocked(id)) return;
+    this.settingWorld=true;
+    try {
+      if(!this.world||this.worldId!==id) {
+        this.show('loading');this.ui.loading(.92);
+        const EnvironmentClass=id==='beach'?(await import('./beach-world')).BeachWorld:World;
+        const next=new EnvironmentClass();
+        this.storyScene?.dispose();
+        if(this.world) disposeScenery(this.world.root);
+        this.worldId=id;
+        this.world=next;
+        this.player=new PlayerMotion(this.map);
+        this.nav=undefined;
+        this.storyScene=new StoryScene(this.definition,this.model,this.character,this.map.height,p=>this.map.valid(p));
+        this.view.scene.add(next.root,this.storyScene.root);
+        this.view.setObstructions(next.cameraObstacles);
+        this.view.setLandscape(id==='beach',this.map.height);
+      }
+      this.world.language(this.settings.language);
+      this.refreshWorlds();
+      if(play) {
+        this.save.enter(id);
+        this.launch(this.save.read(id)??newProgress(id));
+      } else {
+        this.adventure=new Adventure(newProgress(id),this.definition);
+        this.player.setPosition(this.definition.spawn);
+        this.view.snap();
+        this.updateLocation();
+        this.ui.loading(1);
+        this.show('menu');
+      }
+    } catch(error) {
+      console.warn('NYET could not load the world',error);
+      this.fail('loadError');
+    } finally { this.settingWorld=false; }
+  }
+
+  private refreshWorlds() {
+    this.ui.setWorld(this.worldId,worldIds.map(id=>({
+      id,collected:this.save.read(id)?.collected.length??0,completed:this.save.completed(id),unlocked:this.save.unlocked(id)
+    })));
+  }
   private fail(key:'loadError'|'webglError'|'contextError') {
     cancelAnimationFrame(this.loop);
-    this.cancelAutomation(true);
-    this.state='error';
-    this.input.reset();
-    this.ui.failure(key);
+    this.cancelAutomation(true);this.state='error';this.input.reset();this.ui.failure(key);
   }
   private show(screen:Screen) {
     this.cancelAutomation(true);
     this.state=screen;
-    this.input.reset();
-    this.movementFrame.reset();
-    this.ui.show(screen,!!this.save.read());
+    this.input.reset();this.movementFrame.reset();this.movementSource='none';
+    this.view?.manualControl(false);
+    this.ui.show(screen,!!this.save.read(screen==='menu'?this.save.last():this.worldId));
+    this.syncOrientation();
   }
   private persist() {
-    if(!['game','pause','victory'].includes(this.state) && this.panelReturn!=='pause' && this.screenBeforeConfirm!=='pause') return;
-    if(!this.adventure.progress.checkpoint && this.adventure.ids.size===0) return;
+    if(!['game','pause','story','victory'].includes(this.state)&&this.panelReturn!=='pause'&&this.screenBeforeConfirm!=='pause') return;
+    if(!this.adventure.progress.checkpoint&&this.adventure.ids.size===0) return;
     this.adventure.progress.position={...this.player.safe};
-    this.save.write(this.adventure.progress);
+    this.save.write(this.adventure.progress,this.worldId);
   }
   private launch(progress:Progress) {
-    this.adventure=new Adventure(progress);
+    this.cinematic=undefined;this.storyScene?.restore();
+    this.adventure=new Adventure(progress,this.definition);
     this.player.setPosition(progress.position);
     this.player.facing=Math.PI;
     this.view?.snap();
     this.frames=this.seconds=this.activeTime=this.moved=this.celebrationUntil=0;
-    this.chestNearby=false;
-    this.chestTutorialUntil=0;
-    this.chestTutored=progress.victory;
-    this.hint=undefined;
-    this.panelReturn='menu';
-    this.screenBeforeConfirm='menu';
-    this.ui.clearToast();
-    this.ui.teach(undefined);
-    this.show('game');
+    this.endingNearby=false;this.hint=undefined;this.effects.clear();this.ui.clearConfetti();
+    this.panelReturn='menu';this.screenBeforeConfirm='menu';
+    this.ui.clearToast();this.ui.teach(undefined);this.ui.setInteraction();
+    this.updateLocation();this.show('game');this.frameGameplayEntry();
   }
+
+  private frameGameplayEntry() {
+    if(!this.canMove()||document.hidden||!this.character||!this.view) return;
+    const p=this.player.position,floor=this.map.height(p);
+    this.character.update(this.player,floor,0,false,false);
+    this.view.frame(p,floor,0,false,this.character.height,this.player.facing);
+  }
+
   private command(action:string) {
-    if(action==='retry') { location.reload(); return; }
-    this.audio.start();
-    this.audio.cue('click');
+    if(action==='retry') {location.reload();return;}
+    if(this.orientationBlocked&&action!=='sound') return;
+    this.audio.start();this.audio.cue('click');
+    if(action.startsWith('select:')) {
+      const id=action.slice('select:'.length);
+      if(isWorld(id)) {this.landscape.request();void this.openWorld(id,true);}
+      return;
+    }
     switch(action) {
       case 'pause':
-        if(this.state==='game') { this.persist(); this.show('pause'); }
+        if(this.state==='game') {this.persist();this.show('pause');}
         else if(this.state==='pause') this.show('game');
-        else if(['settings','how','confirm'].includes(this.state)) this.command('back');
+        else if(['settings','how','confirm','worlds'].includes(this.state)) this.command('back');
         break;
-      case 'resume': case 'explore': this.ui.clearToast(); this.show('game'); break;
+      case 'resume': this.ui.clearToast();this.show('game');break;
+      case 'explore':
+        this.cinematic=undefined;this.storyScene?.restore();this.view?.resumeAt(this.gameplayYaw);
+        this.ui.clearToast();this.show('game');this.frameGameplayEntry();break;
       case 'menu':
-        this.persist();
-        this.player.setPosition(spawn);
-        this.view?.snap();
-        this.panelReturn='menu';
-        this.screenBeforeConfirm='menu';
-        this.show('menu');
+        this.persist();this.cinematic=undefined;this.storyScene?.restore();
+        this.player.setPosition(this.definition.spawn);this.view?.snap();
+        this.panelReturn='menu';this.screenBeforeConfirm='menu';this.refreshWorlds();this.show('menu');
         break;
-      case 'continue': this.launch(this.save.read()??newProgress()); break;
-      case 'new': case 'again': case 'restart':
-        if (this.state==='game') { this.persist(); this.screenBeforeConfirm='pause'; }
+      case 'worlds':
+        this.persist();this.mapReturn=this.state;this.refreshWorlds();this.show('worlds');break;
+      case 'next':
+        this.landscape.request();void this.openWorld('beach',true);break;
+      case 'continue':
+        this.landscape.request();void this.openWorld(this.save.last(),true);break;
+      case 'new': case 'restart':
+        this.landscape.request();
+        this.restartWorld=action==='restart'?this.worldId:'jungle';
+        if(this.state==='game') {this.persist();this.screenBeforeConfirm='pause';}
         else this.screenBeforeConfirm=this.state;
-        if(this.save.read()) this.show('confirm'); else this.launch(newProgress());
+        if(this.save.read(this.restartWorld)) this.show('confirm');
+        else void this.openWorld(this.restartWorld,true);
         break;
-      case 'confirm': this.save.clear(); this.launch(newProgress()); break;
+      case 'confirm':
+        this.save.clear(this.restartWorld);void this.openWorld(this.restartWorld,true);
+        break;
       case 'settings': case 'how':
-        this.panelReturn=this.state;
-        this.show(action);
+        this.panelReturn=this.state;this.show(action);break;
+      case 'back':
+        this.show(this.state==='confirm'?this.screenBeforeConfirm:this.state==='worlds'?this.mapReturn:this.panelReturn);break;
+      case 'hint': this.showHint();break;
+      case 'recenter': this.view?.recenter();break;
+      case 'stopMotion': this.cancelAutomation(true);break;
+      case 'startStory':
+        if(this.state==='game'&&this.endingNearby&&this.adventure.remaining===0) this.startStory();
         break;
-      case 'back': this.show(this.state==='confirm'?this.screenBeforeConfirm:this.panelReturn); break;
-      case 'hint': this.showHint(); break;
-      case 'recenter': this.view?.recenter(); break;
-      case 'stopMotion': this.cancelAutomation(); this.player.stop(); break;
+      case 'replay':
+        if(this.state==='victory'&&this.adventure.progress.storyComplete) this.startStory();
+        break;
+      case 'skipStory':
+        if(this.state==='story'&&this.cinematic) {this.cinematic.skip();this.finishStory();}
+        break;
       case 'sound': {
         const enabled=this.settings.music||this.settings.effects;
         if(enabled) {
           this.soundRestore={music:this.settings.music,effects:this.settings.effects};
           this.settings={...this.settings,music:false,effects:false};
         } else this.settings={...this.settings,...this.soundRestore};
-        this.save.writeSettings(this.settings);
-        this.ui.settingsChanged(false);
+        this.save.writeSettings(this.settings);this.ui.settingsChanged(false);
         break;
       }
       case 'fullscreen':
@@ -218,28 +307,22 @@ export class Game {
         break;
     }
   }
-
   private change(key:keyof Settings,value:string) {
     switch(key) {
-      case 'music': case 'effects': case 'leftHanded': case 'tapMove':
+      case 'music':case 'effects':case 'leftHanded':case 'tapMove':case 'cameraDrag':
         this.settings[key]=value==='true';
         if(key==='tapMove'&&!this.settings.tapMove) this.cancelAutomation(true);
         break;
       case 'cameraMode':
-        this.settings.cameraMode=value==='fixed'?'fixed':'smart';
-        this.view?.setMode(this.settings.cameraMode);
-        this.view?.recenter();
-        break;
+        this.settings.cameraMode=value==='fixed'?'fixed':'smart';this.view?.setMode(this.settings.cameraMode);break;
       case 'camera':
-        this.settings.camera=value==='close'||value==='wide'?value:'normal';
-        this.view?.setDistance(this.settings.camera);
-        break;
-      case 'opacity': this.settings.opacity=Number(value)||defaults.opacity; break;
-      case 'deadZone': this.settings.deadZone=Number(value)||defaults.deadZone; this.input.deadZone=this.settings.deadZone; break;
-      case 'language': this.settings.language=value==='ms'?'ms':'en'; break;
-      case 'controls': this.settings.controls=value==='buttons'?'buttons':'joystick'; break;
-      case 'size': this.settings.size=value==='small'||value==='large'?value:'medium'; break;
-      case 'quality': this.settings.quality=value==='low'||value==='medium'||value==='high'?value:'auto'; break;
+        this.settings.camera=value==='close'||value==='wide'?value:'normal';this.view?.setDistance(this.settings.camera);break;
+      case 'opacity': this.settings.opacity=Number(value)||defaults.opacity;break;
+      case 'deadZone': this.settings.deadZone=Number(value)||defaults.deadZone;this.input.deadZone=this.settings.deadZone;break;
+      case 'language': this.settings.language=value==='ms'?'ms':'en';break;
+      case 'controls': this.settings.controls=value==='buttons'?'buttons':'joystick';break;
+      case 'size': this.settings.size=value==='small'||value==='large'?value:'medium';break;
+      case 'quality': this.settings.quality=value==='low'||value==='medium'||value==='high'?value:'auto';break;
     }
     this.save.writeSettings(this.settings);
     if(key==='quality') this.view?.setQuality(this.settings.quality);
@@ -249,161 +332,168 @@ export class Game {
 
   private cancelAutomation(stop=false) {
     this.destination.cancel();
-    if(stop) { this.player.stop(); this.movementFrame.reset(); }
+    if(stop) {this.player.stop();this.movementFrame.reset();}
     this.ui.automatic(false);
   }
-
   private selectDestination(x:number,y:number) {
     if(!this.settings.tapMove||!this.world||!this.view) return;
     const items=[...this.world.collectibles.values()].filter(item=>item.visible);
     const selected=this.view.pick(x,y,this.world.terrain,items);
     this.cancelAutomation();
-    if(!selected || !this.destination.start(this.player.position,point(selected.x,selected.z))) {
-      this.ui.toast('blockedDestination',undefined,1750);
-      return;
+    if(!selected||!this.destination.start(this.player.position,point(selected.x,selected.z))) {
+      this.ui.toast('blockedDestination',undefined,1750);return;
     }
     this.ui.automatic(true);
   }
-
   private makeDestinationRing() {
     const ring=new T.Mesh(new T.RingGeometry(.35,.53,32),new T.MeshBasicMaterial({
       color:0xffe480,transparent:true,opacity:.88,side:T.DoubleSide,depthWrite:false
     }));
-    ring.rotation.x=-Math.PI/2;
-    ring.visible=false;
-    return ring;
+    ring.rotation.x=-Math.PI/2;ring.visible=false;return ring;
   }
-
   private showHint() {
-    if(this.state!=='game') return;
-    if(this.adventure.progress.victory) { this.ui.toast('hintDone'); return; }
+    if(!this.canMove()) return;
+    const beach=this.worldId==='beach';
+    if(this.adventure.progress.storyComplete) {this.ui.toast(beach?'shellsDone':'hintDone');return;}
     this.nav??=new Navigation(p=>this.map.valid(p));
-    const targets=bananas.filter(b=>!this.adventure.ids.has(b.id));
-    const route=this.nav.path<Point>(this.player.position,targets.length?targets:[chest]);
-    if(!route){ this.ui.toast('hintUnavailable');return; }
+    const targets=this.definition.items.filter(b=>!this.adventure.ids.has(b.id));
+    const route=this.nav.path<Point>(this.player.position,targets.length?targets:[this.definition.destination]);
+    if(!route) {this.ui.toast('hintUnavailable');return;}
     this.hint=route;
-    if(!targets.length) this.ui.toast('hintChest');
-    else this.ui.toast('hintZone',{zone:this.ui.t((route.target as BananaSpec).zone)});
+    if(!targets.length) this.ui.toast(beach?'bayHint':'hintChest');
+    else this.ui.toast(beach?'shellHint':'hintZone',{zone:this.ui.t((route.target as BananaSpec).zone)});
   }
-
   private makeArrow() {
     const shape=new T.Shape();
-    shape.moveTo(-.25,-.55);shape.lineTo(.25,-.55);shape.lineTo(.25,.05);
-    shape.lineTo(.56,.05);shape.lineTo(0,.66);shape.lineTo(-.56,.05);shape.lineTo(-.25,.05);shape.closePath();
+    shape.moveTo(-.25,-.55);shape.lineTo(.25,-.55);shape.lineTo(.25,.05);shape.lineTo(.56,.05);
+    shape.lineTo(0,.66);shape.lineTo(-.56,.05);shape.lineTo(-.25,.05);shape.closePath();
     const symbol=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color:0xfff0a0,side:T.DoubleSide,depthTest:false}));
-    symbol.rotation.x=Math.PI/2;
-    symbol.renderOrder=6;
+    symbol.rotation.x=-Math.PI/2;symbol.renderOrder=6;
     const marker=new T.Group();
-    marker.add(symbol);
-    marker.visible=false;
-    return marker;
+    marker.add(symbol);marker.visible=false;return marker;
   }
-
+  private zoneTotal(id:BananaSpec['zone']) {
+    const zone=this.definition.zones.find(region=>region.id===id)!;
+    return zone.mainBananas+zone.bonusBananas;
+  }
+  private updateLocation() {
+    const zone=adventureZone(this.definition,this.player.position).id;
+    this.ui.location(zone,this.adventure.ids.size,this.adventure.zoneCount(zone),this.zoneTotal(zone));
+  }
+  private startStory() {
+    if(!this.storyScene) return;
+    if(this.state!=='victory') this.gameplayYaw=this.view?.yaw??0;
+    this.storyScene.begin(this.player.position);
+    this.cinematic=new Cinematic(this.definition.ending);
+    this.hint=undefined;this.ui.story('arrival');this.show('story');this.movementSource='cinematic';
+  }
+  private finishStory() {
+    if(this.state!=='story'||!this.cinematic) return;
+    if(this.adventure.win()) this.persist();
+    this.audio.cue('victory');
+    this.refreshWorlds();this.ui.burst();this.show('victory');
+  }
   private step(dt:number) {
     this.activeTime+=dt;
     const input=this.input.sample();
     if(input.manual) this.cancelAutomation();
+    this.view?.manualControl(input.manual||!this.player.grounded);
     const manual=this.movementFrame.world(input.move,this.view?.yaw??0);
     const move=input.manual?manual:this.destination.sample(this.player.position,dt)??manual;
     const target=this.destination.target;
     this.ui.automatic(!!target);
     const strength=Math.hypot(move.x,move.z);
-    this.cameraTravel=strength>.06&&(!target||distance(this.player.position,target)>2.3);
+    this.movementSource=input.manual?input.source:target?'tap':'none';
+    this.cameraTravel=this.movementSource==='tap'&&strength>.06&&!!target&&distance(this.player.position,target)>2.3;
     this.moved+=strength*dt;
     const effect=this.player.update(dt,move,input.jump);
     if(effect.jumped) this.audio.cue('jump');
     if(effect.landed) this.audio.cue('land');
     const p=this.player.position;
-    const zone=zoneAt(p);
-    for(const collect of this.adventure.collectNear(p)) {
-      if(this.hint?.target===collect) this.hint=undefined;
-      this.audio.cue('collect');
-      this.effects.pickup(collect,this.view?.low??false);
-      const region=zones.find(item=>item.id===collect.zone)!;
-      if(this.adventure.zoneCount(collect.zone)===region.mainBananas+region.bonusBananas) {
-        this.audio.cue('zone');
-        this.ui.toast('zoneDone',{zone:this.ui.t(collect.zone)});
+    const beach=this.worldId==='beach';
+    for(const item of this.adventure.collectNear(p)) {
+      if(this.hint?.target===item) this.hint=undefined;
+      this.audio.cue('collect');this.effects.pickup(item,this.view?.low??false,this.map.height(item));
+      if(this.adventure.zoneCount(item.zone)===this.zoneTotal(item.zone)) {
+        this.audio.cue('zone');this.ui.toast(beach?'shellZone':'zoneDone',{zone:this.ui.t(item.zone)});
         this.celebrationUntil=this.time+1.12;
       }
+      if(this.adventure.remaining===0) {this.showHint();this.ui.toast(beach?'beachReady':'jungleReady',undefined,5400);}
       this.persist();
     }
-    for(const item of zones) {
-      if(distance(p,item.checkpoint)<3.7 && this.adventure.checkpoint(item.id)) {
-        this.persist();
-        this.audio.cue('checkpoint');
-        this.ui.toast('checkpoint',undefined,2000);
+    for(const zone of this.definition.zones) {
+      if(distance(p,zone.checkpoint)<3.7&&this.adventure.checkpoint(zone.id)) {
+        this.persist();this.audio.cue('checkpoint');this.ui.toast('checkpoint',undefined,2000);
       }
     }
-    const count=totalBananas-this.adventure.remaining;
-    this.ui.location(zone.id,count,this.adventure.zoneCount(zone.id),zone.mainBananas+zone.bonusBananas);
-    if(this.activeTime<23 && !this.adventure.progress.victory) {
-      this.ui.teach(this.moved<.7?'tutorialMove':count===0?'tutorialCollect':
+    this.updateLocation();
+    if(this.activeTime<21&&!this.adventure.progress.storyComplete) {
+      this.ui.teach(this.moved<.7?'tutorialMove':this.adventure.ids.size===0?(beach?'beachCollect':'tutorialCollect'):
         this.activeTime<12?'tutorialJump':'tutorialPath');
-    } else if(zone.id==='village' && !this.chestTutored) {
-      this.chestTutorialUntil=this.activeTime+5.5;
-      this.chestTutored=true;
-      this.ui.teach('tutorialChest');
-    }
-    else this.ui.teach(this.activeTime<this.chestTutorialUntil?'tutorialChest':undefined);
-    const nearby=distance(p,chest)<chestReach;
-    if(nearby && this.adventure.win()) {
-      this.hint=undefined;
-      this.celebrationUntil=this.time+3.4;
-      this.audio.cue('open');
-      this.audio.cue('victory');
-      this.persist();
-      this.ui.burst();
-      this.show('victory');
-    } else if(nearby && !this.chestNearby && this.adventure.remaining>0) {
-      this.ui.toast('locked',{count:this.adventure.remaining},5800);
-    }
-    this.chestNearby=nearby;
-    if(this.hint && this.hint.points.length>1 && distance(p,this.hint.points[0])<.92) this.hint.points.shift();
+    } else this.ui.teach(undefined);
+    const nearby=distance(p,this.definition.destination)<2.55;
+    if(nearby&&!this.endingNearby&&this.adventure.remaining>0)
+      this.ui.toast(beach?'shellsLeft':'locked',{count:this.adventure.remaining},5800);
+    this.endingNearby=nearby;
+    this.ui.setInteraction(nearby&&this.adventure.remaining===0?
+      this.adventure.progress.storyComplete?'replayStory':beach?'buildCastle':'share':undefined);
+    if(this.hint&&this.hint.points.length>1&&distance(p,this.hint.points[0])<.92) this.hint.points.shift();
   }
 
   private frame=(stamp:number)=>{
     this.loop=requestAnimationFrame(this.frame);
-    if(document.hidden || !this.character || !this.view || !this.world) { this.frameStamp=0; return; }
-    const delta=this.frameStamp?(stamp-this.frameStamp)/1000:1/60;
-    const dt=Math.min(.25,delta);
-    this.frameStamp=stamp;
-    this.time+=Math.min(.08,dt);
-    if(this.state==='game') {
-      this.frames++;
-      this.seconds+=delta;
-      this.view.measure(delta);
-      this.step(dt);
+    if(document.hidden||this.orientationBlocked||!this.character||!this.view||!this.world||this.state==='loading') {
+      this.frameStamp=0;return;
     }
+    const delta=this.frameStamp?(stamp-this.frameStamp)/1000:1/60;
+    const dt=Math.min(.10,delta);
+    this.frameStamp=stamp;
+    const menu=this.state==='menu'||this.state==='worlds'&&this.mapReturn==='menu'||(this.state==='how'||this.state==='settings')&&this.panelReturn==='menu';
+    const running=this.state==='game'||this.state==='story'||menu;
+    this.time+=running?dt:0;
+    if(this.state==='game') {this.frames++;this.seconds+=delta;this.view.measure(delta);this.step(dt);}
     const p=this.player.position;
-    const floor=ground(p);
-    const menu=this.state==='menu'||(this.state==='how'||this.state==='settings')&&this.panelReturn==='menu';
-    this.character.update(this.player,floor,dt,menu,this.time<this.celebrationUntil);
-    const destination=this.destination.target;
+    this.world.update(this.time,p,this.adventure.ids,this.view.low);
     if(this.destinationRing) {
-      this.destinationRing.visible=!!destination && this.state==='game';
+      const destination=this.destination.target;
+      this.destinationRing.visible=!!destination&&this.state==='game';
       if(destination) {
-        this.destinationRing.position.set(destination.x,ground(destination)+.085,destination.z);
+        this.destinationRing.position.set(destination.x,this.map.height(destination)+.085,destination.z);
         this.destinationRing.scale.setScalar(1+Math.sin(this.time*5)*.13);
       }
     }
-    this.world.update(this.time,p,this.adventure.ids,this.adventure.progress.victory,this.view.low);
     if(this.arrow) {
       const target=this.hint?.points[0];
-      this.arrow.visible=!!target && this.state==='game';
+      this.arrow.visible=!!target&&this.state==='game';
       if(target) {
         const angle=Math.atan2(target.x-p.x,target.z-p.z);
         const offset=Math.min(distance(p,target),2.7);
-        this.arrow.position.set(p.x+Math.sin(angle)*offset,floor+.57+Math.sin(this.time*5)*.1,p.z+Math.cos(angle)*offset);
+        this.arrow.position.set(p.x+Math.sin(angle)*offset,this.map.height(p)+.57+Math.sin(this.time*5)*.1,p.z+Math.cos(angle)*offset);
         this.arrow.rotation.y=angle;
       }
     }
-    this.effects.update(dt,this.view.camera.quaternion);
+    this.effects.update(running?dt:0,this.view.camera.quaternion);
+    if(this.cinematic&&this.storyScene&&(this.state==='story'||this.state==='victory'||this.state==='worlds'&&this.mapReturn==='victory')) {
+      if(this.state==='story'&&this.cinematic.advance(dt)) {
+        if(this.cinematic.beat==='complete') this.finishStory();
+        else {
+          this.ui.story(this.cinematic.beat);
+          if(['welcome','sharing','building','celebrating'].includes(this.cinematic.beat)) this.audio.cue('zone');
+        }
+      }
+      this.storyScene.update(this.cinematic,this.state==='story'?dt:0);
+      this.view.cinematic(this.storyScene.eye,this.storyScene.focus,dt,this.storyScene.changedShot);
+      return;
+    }
+    const animationDt=running?dt:0;
+    const floor=this.map.height(p);
+    this.character.update(this.player,floor,animationDt,menu,this.time<this.celebrationUntil);
+    this.storyScene?.inactive(animationDt,this.adventure.progress.storyComplete===true,distance(p,this.definition.destination)<38);
     const {facing,velocity,grounded}=this.player;
     const speed=Math.hypot(velocity.x,velocity.z);
-    const inHeading=velocity.x*Math.sin(facing)+velocity.z*Math.cos(facing);
-    const travelling=this.state==='game'&&this.cameraTravel&&grounded&&speed>.8&&inHeading>speed*.73;
-    this.view.frame(p,floor,dt,menu,this.character.height,facing,travelling);
+    const advance=this.state==='game'&&this.cameraTravel&&grounded&&speed>.8;
+    const travelHeading=advance?Math.atan2(velocity.x,velocity.z):facing;
+    this.view.frame(p,floor,dt,menu,this.character.height,travelHeading,advance);
   };
-
   offlineReady() { this.ui.setOffline(); }
 }

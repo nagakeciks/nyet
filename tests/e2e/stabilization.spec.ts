@@ -5,7 +5,7 @@ import { distance,point } from '../../src/level';
 import { makeCollision, scenery } from '../../src/scenery-data';
 
 type CameraSnapshot=Awaited<ReturnType<typeof snapshot>> & {
-  camera:{yaw:number;headingYaw:number;mode:string;eye:number[];boom:number;faded:number;checked:number};
+  camera:{yaw:number;headingYaw:number;mode:string;eye:number[];focus:number[];boom:number;faded:number;checked:number};
   destination:{x:number;z:number}|null;
   projectedHeight:number;
 };
@@ -19,7 +19,7 @@ const corridor=()=>{
 };
 
 for(const direction of [-1,1]) {
-  test('Smart Follow turns while a held '+(direction<0?'left':'right')+' input stays on its initial world axis',async({page,browserName},info)=>{
+  test('Hybrid Smart Follow holds yaw when a held '+(direction<0?'left':'right')+' input stays on its screen axis',async({page,browserName},info)=>{
     test.skip(browserName!=='webkit','The accelerated WebKit renderer makes the held movement timing reproducible.');
     const start=corridor();
     await page.addInitScript(position=>{
@@ -34,10 +34,15 @@ for(const direction of [-1,1]) {
     const key=direction<0?'ArrowLeft':'ArrowRight';
     await page.keyboard.down(key);
     try {
-      await expect.poll(async()=>Math.abs((await read(page)).camera.headingYaw),{timeout:4500}).toBeGreaterThan(.95);
+      const inCameraAxes=({position}:CameraSnapshot)=>{
+        const dx=position.x-before.position.x,dz=position.z-before.position.z;
+        const yaw=before.camera.yaw;
+        return {x:dx*Math.cos(yaw)-dz*Math.sin(yaw),z:dx*Math.sin(yaw)+dz*Math.cos(yaw)};
+      };
+      await expect.poll(async()=>inCameraAxes(await read(page)).x*direction,{timeout:5000}).toBeGreaterThan(5);
       const state=await read(page);
-      expect((state.position.x-start.x)*direction).toBeGreaterThan(5);
-      expect(Math.abs(state.position.z-start.z)).toBeLessThan(.18);
+      expect(state.camera.yaw).toBeCloseTo(before.camera.yaw,2);
+      expect(Math.abs(inCameraAxes(state).z)).toBeLessThan(.18);
       expect(collision.valid(state.position)).toBe(true);
       expect(state.camera.checked).toBeLessThan(scenery.length/4);
       await page.screenshot({path:info.outputPath('sustained-input.png')});
@@ -78,7 +83,8 @@ test('legacy save, language, controller preferences and cached adventure survive
       static available(){used();}
     }});
     window.Worker=new Proxy(window.Worker,{construct(target,args) {
-      used();
+      const decoderWorker=String(args[0]).startsWith('blob:'+location.origin+'/');
+      if(!decoderWorker) used();
       return Reflect.construct(target,args);
     }});
   });
@@ -110,7 +116,7 @@ test('legacy save, language, controller preferences and cached adventure survive
     const names=await caches.keys();
     return names.filter(name=>name.includes('whisper')||name.includes('voice-code')).length;
   })).toBe(0);
-  expect(resourceRequests.filter(url=>/huggingface|whisper|onnx|voice-runtime|voice-capture|\.wasm/i.test(url))).toEqual([]);
+  expect(resourceRequests.filter(url=>/huggingface|whisper|onnx|voice-runtime|voice-capture|\/assets\/voice\//i.test(url))).toEqual([]);
 });
 
 test('Fixed Camera recenter preserves a world-space tap destination',async({page,browserName})=>{
@@ -134,6 +140,53 @@ test('Fixed Camera recenter preserves a world-space tap destination',async({page
   const destination=(await read(page)).destination;
   await page.getByRole('button',{name:'Recenter Camera'}).click();
   expect((await read(page)).destination).toEqual(destination);
-  expect((await read(page)).camera.headingYaw).toBeCloseTo(0,4);
+  expect((await read(page)).camera.mode).toBe('fixed');
   await expect.poll(async()=> (await read(page)).destination,{timeout:12000}).toBeNull();
+});
+
+test('tap travel turns Hybrid Smart Follow and manual input immediately holds it',async({page,browserName},info)=>{
+  test.skip(browserName!=='webkit','The accelerated WebKit renderer makes route timing reproducible.');
+  const position=point(-12,29);
+  await page.addInitScript(position=>{
+    localStorage.setItem('nyet.adventure.v1',JSON.stringify({
+      version:1,position,checkpoint:'home',visited:['home'],collected:[],victory:false
+    }));
+  },position);
+  await open(page);
+  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await expect.poll(async()=>{
+    const [x,,z]=(await read(page)).camera.focus;
+    return distance(position,point(x,z));
+  }).toBeLessThan(4);
+  const before=(await read(page)).camera.yaw;
+  const candidates=[point(-5,20),point(-19,20),point(-3,24),point(-21,24),point(-7,19),point(-17,19)];
+  const valid=candidates.filter(goal=>Array.from({length:31},(_,i)=>
+    point(position.x+(goal.x-position.x)*i/30,position.z+(goal.z-position.z)*i/30)).every(p=>collision.valid(p)));
+  const marker=await page.evaluate(goals=>{
+    const debug=window as unknown as {
+      nyetProject:(x:number,z:number)=>{x:number;y:number;visible:boolean};
+    };
+    return goals.map(goal=>debug.nyetProject(goal.x,goal.z)).find(p=>p.visible&&p.y>104&&p.y<innerHeight-30);
+  },valid);
+  expect(marker).toBeDefined();
+  await page.mouse.click(marker!.x,marker!.y);
+  await expect.poll(async()=>Math.abs((await read(page)).camera.yaw-before)).toBeGreaterThan(.075);
+  await page.screenshot({path:info.outputPath('tap-follow.png')});
+  await page.keyboard.down('ArrowRight');
+  try {
+    await expect.poll(async()=> (await read(page)).destination).toBeNull();
+    const held=(await read(page)).camera.yaw;
+    await page.waitForTimeout(400);
+    expect((await read(page)).camera.yaw).toBeCloseTo(held,2);
+  } finally {await page.keyboard.up('ArrowRight');}
+  await expect.poll(async()=>Math.hypot((await read(page)).velocity.x,(await read(page)).velocity.z)).toBeLessThan(.12);
+  const stopped=(await read(page)).camera.yaw;
+  const viewport=page.viewportSize()!;
+  await page.mouse.move(viewport.width*.52,viewport.height*.55);
+  await page.mouse.down();
+  await page.mouse.move(viewport.width*.67,viewport.height*.55,{steps:8});
+  await page.mouse.up();
+  await expect.poll(async()=>Math.abs((await read(page)).camera.yaw-stopped)).toBeGreaterThan(.30);
+  expect((await read(page)).destination).toBeNull();
+  await page.screenshot({path:info.outputPath('drag-orbit.png')});
 });

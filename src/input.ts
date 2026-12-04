@@ -1,5 +1,7 @@
 import { normalized } from './physics';
 
+export type MovementSource='none'|'keyboard'|'buttons'|'joystick'|'tap'|'cinematic';
+
 const keys: Record<string,[number,number]> = {
   KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
   KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]
@@ -111,32 +113,39 @@ export class Input {
         Number(this.keyboard.has('KeyA')||this.keyboard.has('ArrowLeft'));
       const z=Number(this.keyboard.has('KeyS')||this.keyboard.has('ArrowDown'))-
         Number(this.keyboard.has('KeyW')||this.keyboard.has('ArrowUp'));
-      return {move:normalized(x,z),jump,manual:true};
+      return {move:normalized(x,z),jump,source:'keyboard' as const,manual:true};
     }
     if(this.directions.size) {
       let x=0,z=0;
       for(const [dx,dz] of this.directions.values()) { x+=dx; z+=dz; }
-      return {move:normalized(x,z),jump,manual:true};
+      return {move:normalized(x,z),jump,source:'buttons' as const,manual:true};
     }
-    return {move:this.stick,jump,manual:jump||Math.hypot(this.stick.x,this.stick.z)>.005};
+    const active=Math.hypot(this.stick.x,this.stick.z)>.005;
+    const source=active?'joystick':jump?'keyboard':'none';
+    return {move:this.stick,jump,source:source as MovementSource,manual:active||jump};
   }
 }
 
-export function onWorldTap(canvas:HTMLCanvasElement,active:()=>boolean,select:(x:number,y:number)=>void) {
-  let pointer:{id:number;x:number;y:number;time:number}|undefined;
+export function onWorldTap(canvas:HTMLCanvasElement,active:()=>boolean,select:(x:number,y:number)=>void,drag?:(delta:number)=>void) {
+  let pointer:{id:number;x:number;y:number;last:number;time:number;moved:boolean}|undefined;
   canvas.addEventListener('pointerdown',event=>{
     if(!active() || !event.isPrimary || event.button!==0 || pointer) return;
-    pointer={id:event.pointerId,x:event.clientX,y:event.clientY,time:performance.now()};
+    pointer={id:event.pointerId,x:event.clientX,y:event.clientY,last:event.clientX,time:performance.now(),moved:false};
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove',event=>{
-    if(pointer?.id===event.pointerId && Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>12) pointer=undefined;
+    if(pointer?.id!==event.pointerId) return;
+    const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
+    if(!pointer.moved&&Math.hypot(dx,dy)<=12) return;
+    pointer.moved=true;
+    if(active()&&Math.abs(dx)>=Math.abs(dy)*1.2) drag?.(event.clientX-pointer.last);
+    pointer.last=event.clientX;
   });
   canvas.addEventListener('pointerup',event=>{
     if(pointer?.id!==event.pointerId) return;
     const tap=pointer;
     pointer=undefined;
-    if(active() && performance.now()-tap.time<520 && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<12) {
+    if(active() && !tap.moved && performance.now()-tap.time<520 && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<12) {
       select(event.clientX,event.clientY);
     }
   });

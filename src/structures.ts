@@ -147,11 +147,10 @@ export function landmarks(batch:Batch,parent:T.Group) {
     parent.add(object);
   }
   const y=ground(chest);
-  batch.add(disc,0xd8ac65,chest.x,y+.08,chest.z,3.45,.17,3.45);
-  batch.add(disc,0xf4d38b,chest.x,y+.18,chest.z,2.77,.09,2.77);
+
   for(let i=0;i<38;i++) {
     const a=i*Math.PI*2/38;
-    batch.add(stone,i%2?0xf1c98d:0xc99f69,chest.x+3.35*Math.cos(a),y+.21,chest.z+3.35*Math.sin(a),.29,.15,.26,a);
+    batch.add(stone,i%2?0xf1c98d:0xc99f69,chest.x+3.35*Math.cos(a),y+.10,chest.z+3.35*Math.sin(a),.29,.15,.26,a);
   }
   for(let i=0;i<17;i++) {
     const a=i*.71;

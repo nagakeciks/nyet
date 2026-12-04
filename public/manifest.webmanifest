@@ -2,11 +2,11 @@
   "id": "/",
   "name": "NYET — Monkey’s Little Adventure",
   "short_name": "NYET",
-  "description": "A little plush monkey’s adventure through Banana Jungle.",
+  "description": "A little plush monkey’s adventure through Banana Jungle and Sunny Beach.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#234733",
   "theme_color": "#234733",
   "icons": [

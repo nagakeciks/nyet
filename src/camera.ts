@@ -1,9 +1,9 @@
 import type { Point } from './level';
 
 export type CameraMode='smart'|'fixed';
-const deadZone=Math.PI/12;
-const turnDelay=.36;
-const turnRate=Math.PI/2;
+const deadZone=Math.PI/9;
+const turnDelay=.5;
+const turnRate=Math.PI*.31;
 const smoothing=.58;
 export const angleDelta=(from:number,to:number)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 
@@ -28,15 +28,22 @@ export class FollowHeading {
 
   recenter() { this.recentering=true; }
 
+  interrupt(yaw=this.yaw) {
+    this.yaw=angleDelta(0,yaw);
+    this.recentering=false;
+    this.candidate=undefined;
+    this.sustained=0;
+  }
+
   update(facing:number,travelling:boolean,dt:number) {
-    const desired=this.mode==='fixed'?0:facing-Math.PI;
+    const desired=facing-Math.PI;
     const error=angleDelta(this.yaw,desired);
-    if(this.mode==='fixed'||this.recentering) {
+    if(this.recentering) {
       this.turn(error,dt);
       if(Math.abs(error)<.005) this.recentering=false;
       return;
     }
-    if(!travelling) {
+    if(this.mode==='fixed'||!travelling) {
       this.candidate=undefined;
       this.sustained=0;
       return;

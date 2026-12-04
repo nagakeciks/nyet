@@ -46,7 +46,7 @@ async function afterStartTouch(page:import('@playwright/test').Page) {
 
 test('native multitouch, direction buttons, cancellation, and restored settings',async({browser,browserName},info)=>{
   test.skip(browserName!=='chromium','Native multi-touch injection uses Chromium CDP.');
-  const context=await browser.newContext({baseURL:'http://127.0.0.1:4175',viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  const context=await browser.newContext({baseURL:'http://127.0.0.1:4175',viewport:{width:844,height:390},hasTouch:true,isMobile:true});
   try {
     const page=await context.newPage();
     await open(page);

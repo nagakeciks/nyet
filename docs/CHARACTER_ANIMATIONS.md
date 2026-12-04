@@ -1,20 +1,20 @@
 # Character animations
 
-The browser loads `public/assets/models/monkey-animated.glb` with Three.js GLTFLoader and its bundled MeshoptDecoder. It normalizes the neutral mesh from 1 source unit to 2.27 world units. The original feet are at source Y = 0, and the character faces +Z. The scene uses the existing skin and its 32 joints. The physics controller owns position, facing, ground contact and collision.
+The game serves the authorized `public/assets/models/monkey-draco.glb` using GLTFLoader and DRACOLoader. The decoder uses one worker and local JavaScript and WebAssembly resources under `public/assets/decoders/draco/`. The production service worker caches the decoder, model and world bundles.
 
-| Name | Source duration | Playback |
+The supplied glTF 2.0 file was exported by glTF-Transform v4.3.0 and is 14,196,316 bytes. Draco compresses the single 6,229-vertex, 3,071-triangle mesh. BakedMaterial includes three 2048 × 2048 WebP maps. The 32-joint SmartRigArmature is shared by the supplied actions. Required extensions are KHR_draco_mesh_compression and EXT_texture_webp. The runtime file matches the original SHA-256 digest `7a78c234159de7f541dbd3623024ce71ef50210148295c90cd94ca922e5b14b9`.
+
+The bundled decoder comes from the glTF build in Three.js r185, with the upstream Draco license included alongside its files. [Three.js decoder sources](https://github.com/mrdoob/three.js/tree/r185/examples/jsm/libs/draco) · [Draco license](https://github.com/google/draco/blob/main/LICENSE)
+
+| Supplied clip | Source length | Used for |
 | --- | ---: | --- |
-| Running | 0.6333 s | Default keyboard, directional pad, fast joystick, navigation and regular voice travel |
-| Walking | 1.0333 s | Slow analog movement and optional slow voice travel |
-| Jump_Over_Obstacle | 2.0000 s | One-shot gameplay adaptation of the supplied jump |
-| Idle | 3.6000 s | Runtime loop on the existing head and upper spine, based on the neutral pose |
+| Running | 0.633333 s | Full-speed controls and tap routes |
+| Walking | 1.033333 s | Slow joystick input and arrival |
+| Jump_Over_Obstacle | 2.000000 s | Physics-timed jump animation |
+| eating | 2.966667 s | Seated, one-shot picnic performance |
 
-The original GLB contains the first three clips. Idle is generated in TypeScript, using a small looping head shift and spine motion. The runtime lists the contents of the GLB as loaded. Wave, dance, sit and stand-up remain unavailable as voice actions. The existing victory effects still work.
+Nyet is normalized to 2.27 world units and faces +Z. Physics controls movement, rotation and collisions. The jump’s source hips translate about 2.42 units forward. The runtime normalizes X and Z, subtracts the source foot-height envelope from the Y track and fits source seconds 0.30–1.62 into about 0.835 seconds. The rig retains the takeoff, shape of the tuck, landing and recovery.
 
-## Locomotion and jump
+The eating clip has much lower hips than the running cycle and drives the right arm and head into a seated bite. Its first pose is sampled for Sit_Idle. Thirteen mesh bounds samples keep the sit and eating motion grounded above the mat. A small banana is parented to the animated right hand. Each of the five monkeys has its own skeleton and mixer, with shared mesh data and maps. The four friends use blue, pink, yellow and orange scarf accessories.
 
-Running and Walking are in-place loops. The measured hip Z ranges were 0.0327 and 0.0227 source units respectively, with matching start/end positions. Both keep their local translation, rotation and scale channels. Running enters at 55% of maximum resolved speed and exits below 45%. Base speed remains 7.2 world units per second. The playback references are 5.1 world units per second for Running and 2.25 for Walking, with rate bounds to keep both gaits readable. Transition time is about 190 ms during ordinary locomotion.
-
-The original jump had about 2.42 units of forward travel, 0.187 of lateral range and 0.394 of hip vertical range. Takeoff develops around 0.4 s, the feet reach their highest position around 0.8 s, impact occurs around 1.18 s and usable recovery continues to about 1.62 s. The runtime adapts source seconds 0.30–1.62 to an approximately 0.835-second clip with takeoff, apex, landing and recovery anchors. It fixes only the hips' horizontal channel to its neutral position and subtracts the sampled source foot-height envelope from the hip Y track. Lower-body bending and local skeletal offsets remain in the pose. The original clip and its two-second duration remain embedded.
-
-Blender 5.3 reopened a temporary decompressed inspection copy and read the original three actions against the 32-bone armature. Front, side and three-quarter previews are stored locally under `test-results/animated-character/blender`. No Blender rig edits were needed.
+Blender 5.3 decoded and inspected the source and saved an editable production project with the four supplied actions, Idle and Sit_Idle. The runtime keeps the authorized, unmodified GLB and derives its holds in code. Hand-offs and seating use timed prop appearances and cuts. The sandcastle uses a separate runtime upper-body gesture and staged meshes. Dedicated full body give, receive, sit-down, stand-up and sandcastle actions are future animation work.

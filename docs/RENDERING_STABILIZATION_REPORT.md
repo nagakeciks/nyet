@@ -1,5 +1,9 @@
 # NYET rendering stabilization
 
+## Multi-world update
+
+Both adventure worlds use the existing collision-aware camera. Jungle retains whole-component foliage fading. Hybrid Smart Follow removed auto-yaw from manual movement. Beach scenery uses separate pool and shoreline obstruction geometry. Friendly rigs are hidden and stop ticking when a route is far from their meeting place. The picnic and sandcastle camera use authored shots and the normal scene materials. See the [expansion report](ADVENTURE_EXPANSION_REPORT.md) for the current test and release status.
+
 ## What caused the circular clipping
 
 The unchanged Phase 1.2.1 build reproduced the effect in WebKit at Waterfall Garden, with the character at `(-63, -10.1)`. The previous `View.fadeScenery()` installed an `onBeforeCompile` hook on the shared clay and foliage materials. The fragment shader computed the distance to a tapered camera-to-character corridor and discarded scenery above a height threshold. Its per-pixel dither produced speckling and cut trunks, leaves and nearby scenery at the edges. It also affected the title scene. The hook was independent of the character rig, the destination marker and the contact shadow.

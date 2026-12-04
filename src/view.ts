@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { angleDelta, FollowHeading, settleBoom } from './camera';
+import { FollowHeading, settleBoom } from './camera';
 import type { CameraMode } from './camera';
 import type { CameraObstacles } from './camera-obstacles';
 import type { Point } from './level';
@@ -34,13 +34,32 @@ export class View {
   private readonly arm=new T.Vector3();
   private obstacles?:CameraObstacles;
   private boom=0;
+  private ground=ground;
   private pitch=.43;
   private orbitOffset=0;
+  private readonly cameraForward=new T.Vector3();
+  private manual=false;
   get yaw() {
-    return this.heading.mode==='fixed'?0:angleDelta(0,this.heading.yaw+this.orbitOffset);
+    this.camera.getWorldDirection(this.cameraForward);
+    return Math.atan2(-this.cameraForward.x,-this.cameraForward.z);
+  }
+
+  manualControl(active:boolean) {
+    if(active&&!this.manual) {
+      this.heading.interrupt(this.yaw);
+      this.orbitOffset=0;
+    }
+    this.manual=active;
+  }
+
+  drag(delta:number) {
+    if(this.manual) return;
+    // Pointer events can arrive several times before the scene renders this angle.
+    this.heading.interrupt(this.heading.yaw+this.orbitOffset-delta*.008);
+    this.orbitOffset=0;
   }
   get cameraStats() {
-    return {yaw:angleDelta(0,this.heading.yaw+this.orbitOffset),headingYaw:this.heading.yaw,mode:this.heading.mode,eye:this.camera.position.toArray(),
+    return {yaw:this.yaw,headingYaw:this.heading.yaw,mode:this.heading.mode,eye:this.camera.position.toArray(),
       focus:this.focus.toArray(),boom:this.boom,faded:this.obstacles?.fadedCount??0,
       checked:this.obstacles?.checked??0,textures:this.renderer.info.memory.textures};
   }
@@ -113,11 +132,19 @@ export class View {
     this.pitch=.43;
     this.orbitOffset=0;
     this.heading.reset();
+    this.manual=false;
   }
 
+  resumeAt(yaw:number) { this.snap();this.heading.interrupt(yaw); }
   setObstructions(obstacles:CameraObstacles) { this.obstacles=obstacles; }
   setMode(mode:CameraMode) { this.heading.mode=mode; }
-  recenter() { this.heading.recenter(); }
+  recenter() { if(!this.manual) { this.heading.interrupt(this.yaw); this.orbitOffset=0; this.heading.recenter(); } }
+
+  setLandscape(beach:boolean,height:(point:Point)=>number) {
+    this.ground=height;
+    this.scene.background=new T.Color(beach?0x9edce4:0xbfdcc7);
+    this.scene.fog=new T.FogExp2(beach?0xbce7e2:0xc4ddaf,beach?.010:.015);
+  }
 
   setDistance(distance:CameraDistance) { this.distance=distance; }
 
@@ -148,11 +175,11 @@ export class View {
     this.destination.set(this.anchor.x+Math.sin(yaw)*horizontal,
       this.anchor.y+height*.76+Math.sin(pitch)*distance,
       this.anchor.z+Math.cos(yaw)*horizontal);
-    this.destination.y=Math.max(this.destination.y,ground(this.destination)+.33);
+    this.destination.y=Math.max(this.destination.y,this.ground(this.destination)+.33);
   }
 
   private follow(p:Point & {y:number},floor:number,dt:number,portrait:boolean,height:number,facing:number,travelling:boolean) {
-    this.heading.update(facing,travelling,dt);
+    if(!this.manual) this.heading.update(facing,travelling,dt);
     const yaw=this.heading.yaw;
     const blend=this.first?1:1-Math.exp(-dt*11);
     this.anchor.x+=(p.x-this.anchor.x)*blend;
@@ -164,8 +191,9 @@ export class View {
     this.orbit(yaw,normalPitch,nominal,height);
     const nominalClear=this.obstacles?.clearance(this.body,this.destination)??this.body.distanceTo(this.destination);
     let preferred=normalPitch;
-    let offset=0;
-    if(this.obstacles&&nominalClear<height*2.46) {
+    let offset=this.orbitOffset;
+    if(!this.manual&&(travelling||this.first)) offset=0;
+    if(!this.manual&&(travelling||this.first)&&this.obstacles&&nominalClear<height*2.46) {
       let best=nominalClear;
       const side=this.orbitOffset<0?-1:1;
       for(const angle of [.42*side,-.42*side,.69*side,-.69*side]) {
@@ -181,7 +209,7 @@ export class View {
       }
     }
     const shift=this.first?1:1-Math.exp(-dt*6);
-    this.pitch+=(preferred-this.pitch)*shift;
+    if(!this.manual) this.pitch+=(preferred-this.pitch)*shift;
     this.orbitOffset+=(offset-this.orbitOffset)*shift;
     this.orbit(yaw+this.orbitOffset,this.pitch,nominal,height);
     this.arm.subVectors(this.destination,this.body);
@@ -197,7 +225,10 @@ export class View {
     this.obstacles?.updateFading(this.body,this.camera.position,height*.19,dt);
     const comfort=Math.max(0,Math.min(1,(this.boom/height-1.28)/1.39));
     const ahead=height*(portrait?.48:.79)*comfort;
-    this.target.set(this.anchor.x-Math.sin(yaw)*ahead,this.anchor.y+height*(.59+.19*comfort),this.anchor.z-Math.cos(yaw)*ahead);
+    const gaze=yaw+this.orbitOffset;
+    const lookDistance=Math.max(1,this.boom*Math.cos(this.pitch)+ahead);
+    this.target.set(this.camera.position.x-Math.sin(gaze)*lookDistance,
+      this.anchor.y+height*(.59+.19*comfort),this.camera.position.z-Math.cos(gaze)*lookDistance);
     return 12*(1-comfort);
   }
 
@@ -223,10 +254,28 @@ export class View {
       this.camera.updateProjectionMatrix();
     }
     this.focus.lerp(this.target,this.first?1:1-Math.exp(-dt*8));
+    if(!menu) {
+      this.focus.x=this.target.x;
+      this.focus.z=this.target.z;
+    }
     this.camera.lookAt(this.focus);
     this.first=false;
     this.sun.position.set(p.x-8,floor+14,p.z+6);
     this.sun.target.position.set(p.x,floor,p.z);
+    this.renderer.render(this.scene,this.camera);
+  }
+
+  cinematic(eye:T.Vector3,focus:T.Vector3,dt:number,cut:boolean) {
+    const distance=focus.distanceTo(eye);
+    const clear=this.obstacles?.clearance(focus,eye)??distance;
+    this.destination.copy(focus).lerp(eye,Math.max(.27,clear/Math.max(.01,distance)));
+    this.camera.position.lerp(this.destination,cut?1:1-Math.exp(-dt*3.8));
+    this.focus.lerp(focus,cut?1:1-Math.exp(-dt*6));
+    if(this.camera.fov!==48) { this.camera.fov=48;this.camera.updateProjectionMatrix(); }
+    this.camera.lookAt(this.focus);
+    this.obstacles?.updateFading(this.focus,this.camera.position,1,dt);
+    this.sun.position.set(focus.x-8,focus.y+14,focus.z+6);
+    this.sun.target.position.copy(focus);
     this.renderer.render(this.scene,this.camera);
   }
 

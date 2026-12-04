@@ -6,8 +6,8 @@ const directory=resolve('dist');
 const assets=(await readdir(directory,{recursive:true,withFileTypes:true}))
   .filter(ent=>ent.isFile() && !['_headers','sw.js'].includes(ent.name))
   .map(ent=>resolve(ent.parentPath,ent.name).slice(directory.length).replaceAll('\\','/')).sort();
-if(!assets.includes('/assets/models/monkey-animated.glb')) {
-  throw new Error('Copy the authorized Monkey.glb to public/assets/models/monkey-animated.glb before building.');
+if(!assets.includes('/assets/models/monkey-draco.glb')) {
+  throw new Error('Copy the authorized Monkey.glb to public/assets/models/monkey-draco.glb before building.');
 }
 const entry='/';
 const cacheURLs=assets

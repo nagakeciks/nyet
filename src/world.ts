@@ -2,7 +2,8 @@ import * as T from 'three';
 import { Batch, emitFronds, makeProp, mesh, palmFronds, palmTrunk, sphere, stone } from './art';
 import { bananas, bounds, bridges, distance, point, pond, routeDistance, waterfall, zoneAt } from './level';
 import type { Point } from './level';
-import { banana, treasure } from './objects';
+import { banana } from './objects';
+import { updateCollectibles } from './environment';
 import { ground } from './physics';
 import { fences, houses, rng, scenery, terrainSize } from './scenery-data';
 import type { Prop } from './scenery-data';
@@ -145,7 +146,6 @@ export class World {
   readonly terrain=makeTerrain();
   readonly cameraObstacles=new CameraObstacles();
   readonly collectibles=new Map<string,T.Group>();
-  readonly chest=treasure();
   private readonly foliage=new T.Group();
   private readonly details=new T.Group();
   private readonly chunks:{x:number;z:number;chunk:T.Group}[]=[];
@@ -156,7 +156,7 @@ export class World {
   readonly language:(id:string)=>void;
 
   constructor() {
-    this.root.add(this.terrain,this.foliage,this.details,this.chest.group);
+    this.root.add(this.terrain,this.foliage,this.details);
     const batches=new Map<string,{basic:Batch;leaves:Batch}>();
     const details=new Map<string,Batch>();
     for(const [index,prop] of scenery.entries()) {
@@ -255,24 +255,13 @@ export class World {
     this.cameraObstacles.addSolid(waterfall.x,waterfall.z-1,-.4,4.65,4.74,1.67);
   }
 
-  update(t:number,p:Point,collected:Set<string>,victory:boolean,low:boolean) {
+  update(t:number,p:Point,collected:Set<string>,low:boolean) {
     const visibleRadius=low?48:68;
     for(const {x,z,chunk} of this.chunks) {
       chunk.visible=Math.abs(p.x-x)<visibleRadius&&Math.abs(p.z-z)<visibleRadius;
     }
     this.details.visible=!low;
-    let i=0;
-    for(const b of bananas) {
-      const object=this.collectibles.get(b.id)!;
-      object.visible=!collected.has(b.id) && distance(p,b)<65;
-      if(object.visible) {
-        object.rotation.y=t*1.13+i*.69;
-        object.position.y=ground(b)+.86+Math.sin(t*2.65+i)*.18;
-      }
-      i++;
-    }
-    const target=victory?-1.31:0;
-    this.chest.lid.rotation.x+=(target-this.chest.lid.rotation.x)*.095;
+    updateCollectibles(bananas,this.collectibles,ground,t,p,collected);
     this.animateWater(t);
     for(const [i,butterfly] of this.butterflies.entries()) {
       butterfly.visible=!low;

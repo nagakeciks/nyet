@@ -2,6 +2,7 @@ import * as T from 'three';
 import { motion } from './physics';
 
 export const supplied = {running:'Running',walking:'Walking',jumping:'Jump_Over_Obstacle'} as const;
+export type StoryPose='stand'|'walk'|'sit'|'eat'|'work';
 export type Locomotion='idle'|'walking'|'running'|'jumping'|'celebrating';
 
 export function selectLocomotion(previous:Locomotion,speed:number,jumping:boolean,celebrating:boolean):Locomotion {
@@ -70,17 +71,39 @@ function idleClip(root:T.Object3D) {
   return new T.AnimationClip('Idle',3.6,tracks);
 }
 
+function workClip(root:T.Object3D) {
+  const times=[0,.24,.56,.84,1.2];
+  const tracks:T.KeyframeTrack[]=[];
+  for(const [name,axis,angles] of [
+    ['mixamorigSpine2',new T.Vector3(1,0,0),[0,.17,.26,.11,0]],
+    ['mixamorigHead',new T.Vector3(1,0,0),[0,.10,.19,.07,0]],
+    ['mixamorigRightArm',new T.Vector3(0,0,1),[0,.22,.48,.24,0]],
+    ['mixamorigRightForeArm',new T.Vector3(1,0,0),[0,.27,.49,.28,0]]
+  ] as const) {
+    const bone=root.getObjectByName(name);
+    if(!bone) continue;
+    const values=angles.flatMap(angle=>bone.quaternion.clone()
+      .multiply(new T.Quaternion().setFromAxisAngle(axis,angle)).toArray());
+    tracks.push(new T.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values));
+  }
+  return new T.AnimationClip('Sandcastle_Gesture',1.2,tracks);
+}
+
 export class RigAnimation {
   private readonly mixer:T.AnimationMixer;
   private readonly actions=new Map<Locomotion,T.AnimationAction>();
+  private readonly storyActions=new Map<StoryPose,T.AnimationAction>();
+  private readonly root:T.Object3D;
   private current?:T.AnimationAction;
   private outgoing?:T.AnimationAction;
   private blendLeft=0;
   state:Locomotion='idle';
   get clip() { return this.current?.getClip().name ?? 'Neutral'; }
+  get time() { return this.current?.time??0; }
   get rate() { return this.current?.getEffectiveTimeScale() ?? 0; }
 
   constructor(root:T.Object3D,clips:T.AnimationClip[]) {
+    this.root=root;
     this.mixer=new T.AnimationMixer(root);
     const hip=root.getObjectByName('mixamorigHips');
     const byName=new Map(clips.map(clip=>[clip.name,clip]));
@@ -98,7 +121,38 @@ export class RigAnimation {
     }
     const celebration=byName.get('Celebrate');
     if(celebration) this.actions.set('celebrating',this.mixer.clipAction(celebration));
+    this.storyActions.set('stand',this.actions.get('idle')!);
+    this.storyActions.set('work',this.mixer.clipAction(workClip(root)));
+    this.storyActions.set('walk',this.actions.get('walking')??this.actions.get('idle')!);
+    const eating=byName.get('eating');
+    if(eating) {
+      const hold=new T.AnimationClip('Sit_Idle',1,eating.tracks.map(track=>{
+        const first=Array.from(track.values.slice(0,track.getValueSize()));
+        const copy=track.clone();
+        copy.times=new Float32Array([0,1]);
+        copy.values=new Float32Array([...first,...first]);
+        return copy;
+      }));
+      this.storyActions.set('sit',this.mixer.clipAction(hold));
+      const action=this.mixer.clipAction(eating).setLoop(T.LoopOnce,1);
+      action.clampWhenFinished=true;
+      this.storyActions.set('eat',action);
+    }
   }
+
+  story(pose:StoryPose,dt:number,pace:number) {
+    const action=this.storyActions.get(pose)??this.storyActions.get('stand')!;
+    if(this.current!==action) {
+      this.outgoing?.stop();
+      this.current?.stop();
+      this.outgoing=undefined;
+      this.current=action.reset().play();
+    }
+    action.setEffectiveTimeScale(pace);
+    this.mixer.update(dt);
+  }
+
+  dispose() { this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root); }
 
   update(speed:number,jumping:boolean,celebrating:boolean,dt:number) {
     const next=selectLocomotion(this.state,speed,jumping,celebrating&&this.actions.has('celebrating'));

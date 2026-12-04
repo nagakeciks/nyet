@@ -3,11 +3,14 @@ import type { CDPSession, Page } from '@playwright/test';
 import { bananas, chest, distance, point, zones } from '../../src/level';
 import type { Point } from '../../src/level';
 import { Navigation } from '../../src/navigation';
+import { makeBeachCollision } from '../../src/beach';
 import { makeCollision } from '../../src/scenery-data';
 
 export interface Snapshot {
   position: Point & {y:number}; velocity:Point; grounded:boolean; collected:string[]; checkpoints:string[];
   actualMonkey:boolean; screen:string; victory:boolean; fps:number; drawCalls:number; triangles:number; hint:Point[];
+  world:'jungle'|'beach'; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
+  castle:number; unlocked:string[]; camera:{yaw:number};
 }
 export async function snapshot(page:Page):Promise<Snapshot> {
   return page.evaluate(()=> (window as unknown as {nyetQA:()=>Snapshot}).nyetQA());
@@ -84,7 +87,8 @@ async function drive(page:Page,controls:Drive,target:Point,tolerance=.84) {
       const along=Math.max(0,Math.min(length,(p.x-origin.x)*dx+(p.z-origin.z)*dz+1.8));
       aim=point(origin.x+dx*along,origin.z+dz*along);
     }
-    await controls.steer(aim.x-p.x,aim.z-p.z,d);
+    const yaw=state.camera.yaw,dx=aim.x-p.x,dz=aim.z-p.z;
+    await controls.steer(dx*Math.cos(yaw)-dz*Math.sin(yaw),dx*Math.sin(yaw)+dz*Math.cos(yaw),d);
     await page.waitForTimeout(67);
   }
   throw new Error('Movement stalled toward '+JSON.stringify(target)+' from '+JSON.stringify(await snapshot(page)));
@@ -106,9 +110,13 @@ function courseFor(route:Point[],targets:Point[]) {
 const map=makeCollision();
 const nav=new Navigation(p=>map.valid(p));
 const roomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(0,.55),point(0,-.55)].every(n=>map.valid(point(p.x+n.x,p.z+n.z))));
+const beach=makeBeachCollision();
+const beachNav=new Navigation(p=>beach.valid(p));
+const beachRoomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(0,.55),point(0,-.55)].every(n=>beach.valid(point(p.x+n.x,p.z+n.z))));
 export async function cross(page:Page,controls:Drive,target:Point) {
-  const position=(await snapshot(page)).position;
-  const plan=roomy.path(position,[target])??nav.path(position,[target]);
+  const {world,position}=await snapshot(page);
+  const plan=world==='beach'?beachRoomy.path(position,[target])??beachNav.path(position,[target]):
+    roomy.path(position,[target])??nav.path(position,[target]);
   if(!plan) throw new Error('Missing route to '+JSON.stringify(target));
   for (const p of plan.points) await drive(page,controls,p);
 }
@@ -163,7 +171,7 @@ export async function finish(page:Page,controls:Drive,capture?:(label:string)=>P
       expect(locked.collected.length).toBeLessThan(60);
       expect(locked.victory).toBe(false);
       await expect(page.locator('#toast')).toContainText(/Find \d+ more bananas/);
-      if(capture) await capture('chest');
+      if(capture) await capture('picnic-locked');
       for(const back of itinerary.slice(start).reverse()) await drive(page,controls,back);
       await detour();
       for(const p of itinerary.slice(end)) await drive(page,controls,p);
@@ -175,7 +183,10 @@ export async function finish(page:Page,controls:Drive,capture?:(label:string)=>P
   }
   await cross(page,controls,chest);
   await controls.release();
-  await expect(page.getByRole('heading',{name:'Adventure Complete!'})).toBeVisible();
+  await page.locator('#story-interact').click();
+  await expect.poll(async()=> (await snapshot(page)).cast.every(clip=>clip==='eating'),{timeout:25000}).toBe(true);
+  if(capture) await capture('picnic');
+  await expect(page.getByRole('heading',{name:'Banana Jungle Complete!'})).toBeVisible({timeout:25000});
   const won=await snapshot(page);
   expect(won.collected).toHaveLength(60);
   expect(won.checkpoints).toHaveLength(5);

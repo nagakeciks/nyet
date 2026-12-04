@@ -1,13 +1,19 @@
 import type { ZoneId } from './level';
+import type { WorldId } from './adventures';
+import type { Beat } from './cinematic';
 import { message } from './locale';
 import type { TextKey } from './locale';
 import type { Settings } from './persistence';
 
-export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'error';
+export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'worlds'|'story'|'error';
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const svg=(body:string)=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
 const direction=(degrees:number)=>svg('<path transform="rotate('+degrees+' 12 12)" d="M6 14l6-6 6 6"/>');
 const icon=(value:string)=>'<span class="symbol" aria-hidden="true">'+value+'</span>';
+
+interface WorldCard { id:WorldId; collected:number; completed:boolean; unlocked:boolean }
+const storyText:Record<Exclude<Beat,'complete'>,TextKey>={arrival:'storyArrival',welcome:'storyWelcome',sharing:'storySharing',
+  seating:'storySeating',eating:'storyEating',building:'storyBuilding',decorating:'storyDecorating',celebrating:'storyCelebrate'};
 
 export class UI {
   readonly canvas: HTMLCanvasElement;
@@ -24,6 +30,11 @@ export class UI {
   private totals={all:0,zone:0,max:10};
   private tutorial?:TextKey;
   private offline=false;
+  private world:WorldId='jungle';
+  private cards:WorldCard[]=[];
+  private storyBeat?:Beat;
+  private interaction?:TextKey;
+  private focusBeforeRotation?:HTMLElement;
 
   constructor(private root:HTMLElement,private current:()=>Settings,
     private action:(command:string)=>void,private change:(setting:keyof Settings,value:string)=>void) {
@@ -62,6 +73,16 @@ export class UI {
           <button type="button" id="jump">${svg('<path d="M12 17V5m-6 6 6-6 6 6M7 20h10"/>')}</button>
         </div>
       </div>
+      <div id="story-controls" hidden><p id="story-caption" aria-live="polite"></p><button class="action outline" id="story-skip" data-act="skipStory"></button></div>
+      <button class="action primary" id="story-interact" data-act="startStory" hidden></button>
+      <section id="rotate-screen" role="dialog" aria-modal="true" aria-labelledby="rotate-title" tabindex="-1" hidden>
+        <div class="rotate-card">
+          <span class="wordmark">NYET</span>
+          <svg class="rotate-monkey" viewBox="0 0 104 94" aria-hidden="true"><circle cx="19" cy="44" r="18" fill="#d9a570"/><circle cx="85" cy="44" r="18" fill="#d9a570"/><path fill="#755445" d="M18 49c0-28 16-43 34-43s34 15 34 43S72 88 52 88 18 71 18 49"/><path fill="#efd3a5" d="M26 49c0-20 12-24 26-17 14-7 26-3 26 17 0 17-10 29-26 29S26 66 26 49"/><circle cx="42" cy="48" r="4" fill="#453831"/><circle cx="62" cy="48" r="4" fill="#453831"/><path d="M44 63q8 8 16 0" fill="none" stroke="#593e31" stroke-width="3" stroke-linecap="round"/></svg>
+          <svg class="rotate-phone" viewBox="0 0 100 82" aria-hidden="true"><path d="M19 54c-9-20 5-41 25-43m-10-6 11 6-8 9m44 9c9 20-5 41-25 43m10 6-11-6 8-9" fill="none" stroke="#e4a950" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g class="phone-turn"><rect x="36" y="16" width="28" height="50" rx="6" fill="#2c5c53"/><rect x="40" y="22" width="20" height="36" rx="3" fill="#cee7b0"/><circle cx="50" cy="62" r="1.7" fill="#fff9dc"/></g></svg>
+          <h2 id="rotate-title"></h2><p id="rotate-alt"></p>
+        </div>
+      </section>
       <div id="confetti" aria-hidden="true"></div>`;
     this.canvas=el<HTMLCanvasElement>('world');
     this.controlRoot=el('controls'); this.joystick=el('joystick'); this.knob=el('knob');
@@ -80,9 +101,38 @@ export class UI {
     this.render();
   }
 
+  setWorld(id:WorldId,cards:WorldCard[]) {
+    this.world=id;
+    this.cards=cards;
+    this.updateLabels();
+  }
+  setInteraction(key?:TextKey) {
+    if(this.interaction===key) return;
+    this.interaction=key;
+    const button=el('story-interact');
+    button.hidden=!key;
+    if(key) button.textContent=this.t(key);
+  }
+  story(beat:Beat) {
+    if(this.storyBeat===beat) return;
+    this.storyBeat=beat;
+    this.updateLabels();
+  }
+  rotate(blocked:boolean) {
+    const overlay=el('rotate-screen');
+    if(overlay.hidden===!blocked) return;
+    overlay.hidden=!blocked;
+    for(const id of ['panel','world','hud','controls','story-controls','story-interact']) el(id).inert=blocked;
+    if(blocked) {
+      this.focusBeforeRotation=document.activeElement as HTMLElement;
+      overlay.focus({preventScroll:true});
+    } else if(this.focusBeforeRotation?.isConnected) this.focusBeforeRotation.focus({preventScroll:true});
+  }
   t(key:TextKey,values?:Record<string,string|number>) { return message(this.current().language,key,values); }
   show(screen:Screen,hasSave=this.saved) {
     this.screen=screen; this.saved=hasSave;
+    el('story-controls').hidden=screen!=='story';
+    if(screen!=='game') this.setInteraction();
     this.render();
     if(screen==='game') (document.activeElement as HTMLElement|null)?.blur();
     else if(!['loading','menu','error'].includes(screen)) el('panel').querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
@@ -112,6 +162,7 @@ export class UI {
     this.toastTimer=window.setTimeout(()=>this.clearToast(),duration);
   }
   clearToast() { this.notice=undefined; el('toast').classList.remove('shown'); }
+  clearConfetti() { el('confetti').replaceChildren(); }
   burst() {
     const field=el('confetti');
     if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -139,11 +190,17 @@ export class UI {
     document.documentElement.lang=s.language;
   }
   private updateLabels() {
-    el('banana-label').textContent=this.t('bananas');
+    el('banana-label').textContent=this.t(this.world==='beach'?'shells':'bananas');
+    this.root.querySelector('.score .fruit')!.textContent=this.world==='beach'?'🐚':'🍌';
     el('banana-number').textContent=this.totals.all+' / 60';
     el('zone-name').textContent=this.t(this.zone);
     el('zone-score').textContent=this.totals.zone+' / '+this.totals.max+(this.totals.zone===this.totals.max?' ✦':'');
-    this.canvas.setAttribute('aria-label',this.t('jungle'));
+    this.canvas.setAttribute('aria-label',this.t(this.world));
+    el('rotate-title').textContent=this.t('rotate');
+    el('rotate-alt').textContent=message(this.current().language==='ms'?'en':'ms','rotate');
+    el('story-skip').textContent=this.t('skipStory');
+    el('story-caption').textContent=this.storyBeat&&this.storyBeat!=='complete'?this.t(storyText[this.storyBeat]):'';
+    if(this.interaction) el('story-interact').textContent=this.t(this.interaction);
     for(const id of ['hint','pause','recenter','up','down','leftArrow','right','jump'] as const) {
       el(id).setAttribute('aria-label',this.t(id));
       if(id==='hint'||id==='pause'||id==='recenter') el(id).title=this.t(id);
@@ -181,7 +238,7 @@ export class UI {
       '<label class="setting"><span>'+this.t('opacity')+'</span><input type="range" min=".4" max="1" step=".03" value="'+this.current().opacity+'" data-setting="opacity"></label>'+
       '<label class="setting"><span>'+this.t('deadZone')+'</span><input type="range" min=".04" max=".35" step=".01" value="'+this.current().deadZone+'" data-setting="deadZone"></label>'+
       this.toggle('leftHanded','left')+
-      this.toggle('tapMove','tapMove')+
+      this.toggle('tapMove','tapMove')+this.toggle('cameraDrag','cameraDrag')+
       this.options('cameraMode','cameraMode',[['smart','smartCamera'],['fixed','fixedCamera']])+
       this.options('camera','camera',[['close','close'],['normal','normal'],['wide','wide']])+
       this.options('quality','quality',[['auto','auto'],['low','low'],['medium','medium'],['high','high']])+
@@ -199,24 +256,38 @@ export class UI {
     el('edition').firstElementChild!.textContent=this.offline?this.t('offline'):this.t('foot');
     const button=this.button.bind(this);
     switch(this.screen) {
-      case 'menu': panel.innerHTML='<article class="cover"><div class="world-label"><span aria-hidden="true">✦</span> '+this.t('jungle')+
-        '</div><h1><span>'+this.t('titleA')+'</span><em>'+this.t('titleB')+'</em></h1><p>'+this.t('intro')+
+      case 'menu': panel.innerHTML='<article class="cover"><div class="world-label"><span aria-hidden="true">✦</span> '+this.t(this.world)+
+        '</div><h1><span>'+this.t('titleA')+'</span><em>'+this.t('titleB')+'</em></h1><p>'+this.t(this.world==='beach'?'beachIntro':'intro')+
         '</p><div class="cover-actions">'+(this.saved?button('continue','continue','primary','▶')+button('new','new','outline','↻'):button('new','start','primary','▶'))+
-        '<div class="cover-links">'+button('how','how','outline','?')+button('settings','settings','outline','⚙')+'</div></div></article>'; break;
+        '<div class="cover-links">'+button('worlds','worldMap','outline')+button('how','how','outline','?')+button('settings','settings','outline','⚙')+'</div></div></article>'; break;
       case 'loading': panel.innerHTML='<article class="card loading"><div class="medallion" aria-hidden="true">🍌</div><h1>NYET</h1>'+
         '<p id="load-copy">'+this.t('loading')+'</p><progress id="load-progress" max="1" value="'+this.progress+'"></progress></article>'; break;
       case 'error': panel.innerHTML=this.modal('retry','<p>'+this.t(this.error)+'</p>'+button('retry','retry','primary'),'🍌'); break;
       case 'pause': panel.innerHTML=this.modal('paused','<div class="stack">'+button('resume','resume','primary','▶')+
-        button('settings','settings','secondary','⚙')+button('restart','restart','secondary','↻')+button('menu','menu','secondary')+'</div>','🌿'); break;
+        button('worlds','worldMap','secondary')+button('settings','settings','secondary','⚙')+button('restart','restart','secondary','↻')+button('menu','menu','secondary')+'</div>','🌿'); break;
       case 'settings': panel.innerHTML=this.modal('settings',this.settings(),'⚙'); break;
-      case 'how': panel.innerHTML=this.modal('how','<ul class="instructions">'+(['tutorialMove','tutorialCollect','tutorialJump','tutorialPath','tutorialChest'] as const).map(key=>
+      case 'how': panel.innerHTML=this.modal('how','<ul class="instructions">'+(['tutorialMove',this.world==='beach'?'beachCollect':'tutorialCollect','tutorialJump','tutorialPath',this.world==='beach'?'beachFinish':'tutorialChest'] as const).map(key=>
         '<li>'+this.t(key)+'</li>').join('')+'</ul><details><summary>'+this.t('install')+'</summary><p>'+this.t('installHelp')+
         '</p></details>'+button('back','back','primary'),'🍌'); break;
       case 'confirm': panel.innerHTML=this.modal('confirm','<p>'+this.t('confirmBody')+'</p><div class="modal-actions">'+
         button('back','cancel','secondary')+button('confirm','yes','primary')+'</div>','↻'); break;
-      case 'victory': panel.innerHTML=this.modal('victory','<div class="victory-stars" aria-label="3 stars">★ ★ ★</div><p>'+this.t('collected')+
-        '<br>'+this.t('explored')+'</p><div class="stack">'+button('explore','explore','primary','▶')+
-        button('again','again','secondary','↻')+button('menu','menu','secondary')+'</div>','🏆'); break;
+      case 'worlds': {
+        const cards=this.cards.map(card=>
+          '<article class="world-card"><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
+          this.t(card.id)+'</h3><p>'+(card.id==='beach'?'🐚':'🍌')+' '+card.collected+' / 60'+
+          (card.completed?' · '+this.t('worldDone'):'')+'</p>'+
+          (card.unlocked?button('select:'+card.id,card.collected?'continue':'start','primary'):
+            '<p class="world-lock">'+this.t('worldLocked')+'</p>')+'</div></article>').join('');
+        panel.innerHTML=this.modal('worldMap','<div class="world-grid">'+cards+'</div>'+button('back','back','secondary'),'✦');
+        break;
+      }
+      case 'victory': panel.innerHTML=this.modal(this.world==='beach'?'beachComplete':'jungleComplete',
+        '<p>'+this.t(this.world==='beach'?'buildingValue':'sharingValue')+'</p><p>'+
+        this.t(this.world==='beach'?'shellAchievement':'collected')+'</p><div class="stack">'+
+        (this.world==='jungle'?button('next','nextAdventure','primary','▶'):'')+
+        button('worlds','worldMap','secondary')+button('explore','explore','secondary')+
+        button('replay','replayStory','secondary','↻')+'</div>',this.world==='beach'?'🐚':'🍌'); break;
+      case 'story': panel.replaceChildren(); break;
       case 'game': panel.replaceChildren(); break;
     }
     this.updateLabels();

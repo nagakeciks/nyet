@@ -22,7 +22,17 @@ for(const barrier of barriers) {
     },barrier.start);
     await open(page);
     await page.getByRole('button',{name:'Continue Adventure'}).click();
-    await page.keyboard.down(barrier.key);
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const {camera}=await snapshot(page);
+    // Use the nearest keyboard direction to the physical barrier in the current camera view.
+    const dx=barrier.key==='d'?1:0;
+    const dz=barrier.key==='s'?1:barrier.key==='w'?-1:0;
+    const x=dx*Math.cos(camera.yaw)-dz*Math.sin(camera.yaw);
+    const z=dx*Math.sin(camera.yaw)+dz*Math.cos(camera.yaw);
+    const keys:string[]=[];
+    if(Math.abs(x)>.4142*Math.abs(z)) keys.push(x>0?'d':'a');
+    if(Math.abs(z)>.4142*Math.abs(x)) keys.push(z>0?'s':'w');
+    for(const key of keys) await page.keyboard.down(key);
     try {
       for(let i=0;i<4;i++) {
         await page.keyboard.press('Space');
@@ -34,7 +44,7 @@ for(const barrier of barriers) {
           expect(collected).toContain('home-1');
         }
       }
-    } finally { await page.keyboard.up(barrier.key); }
+    } finally { for(const key of keys) await page.keyboard.up(key); }
     await page.screenshot({path:info.outputPath(barrier.name.replaceAll(' ','-')+'.png')});
   });
 }

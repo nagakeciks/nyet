@@ -29,7 +29,7 @@ body:has([data-screen=game]) { overscroll-behavior: none; }
 #panel { display: grid; place-items: center; z-index: 3; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
 [data-screen=game] #panel { display: none; }
 [data-screen=game] #shade { background: linear-gradient(#183b2b51,transparent 22%,transparent 75%,#20382534); }
-#app:not([data-screen=menu]):not([data-screen=game]) #shade { background: #1735289e; backdrop-filter: blur(5px); }
+#app:not([data-screen=menu]):not([data-screen=game]):not([data-screen=story]) #shade { background: #1735289e; backdrop-filter: blur(5px); }
 .masthead { position: absolute; z-index: 4; top: max(21px, env(safe-area-inset-top)); left: var(--safe-left); right: var(--safe-right); display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .wordmark { display: flex; gap: 11px; align-items: center; font: 950 clamp(1.43rem, 2.4vw, 2.1rem)/1 system-ui, sans-serif; letter-spacing: -.065em; }
 .brand-icon { display: grid; place-items: center; width: 45px; height: 45px; border-radius: 15px; background: #ffe08a; box-shadow: 0 3px #8e733d; font-size: 1.26rem; }
