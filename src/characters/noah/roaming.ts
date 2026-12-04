@@ -1,88 +1,151 @@
-import { angleDelta } from '../../camera';
-import { distance, point } from '../../level';
-import type { Point } from '../../level';
+import { adventures } from '../../adventures';
 import type { WorldId } from '../../adventures';
+import { distance } from '../../level';
+import type { Point,ZoneId } from '../../level';
 import type { CollisionMap } from '../../physics';
+import { rng } from '../../scenery-data';
 import { cyclingGeometry } from './RuntimeCycling.mjs';
+import { advanceBike,ahead,BikeSearch,rearAxleOffset,riderScale,validBike } from './bike-path';
+import type { BikeLeg,BikePose } from './bike-path';
 
-const turn=Math.PI*2;
-const scale=1.8;
-const rearAxleOffset=.352*scale;
-const footprintRadius=.91;
-const stations=[-.25,.38,1.12];
-const frontSpeed=cyclingGeometry.frontRadius*turn/.8;
-const cruiseSpeed=frontSpeed*scale;
-const noTravel={speed:0,steer:0};
-export const riderScale=scale;
-export const routes:Record<WorldId,{x:number;z:number;rx:number;rz:number;start:number;direction:1|-1}>={
-  jungle:{x:-76,z:45,rx:6.2,rz:4.3,start:4.78,direction:1},
-  beach:{x:-66,z:13,rx:4.3,rz:6.2,start:1.36,direction:-1}
+type Waypoint=Point & {id:string;zone:ZoneId};
+const waypoints=(points:[ZoneId,number,number][]):Waypoint[]=>points.map(([zone,x,z],i)=>({id:zone+'-'+i,zone,x,z}));
+const destinations:Record<WorldId,Waypoint[]>={
+  jungle:waypoints([['home',-61,46],['forest',-14,38],['forest',29,44],['mushroom',26,18],['mushroom',-15,19],
+    ['garden',-68,-15],['garden',-44,-43],['village',29,-31],['village',60,-38]]),
+  beach:waypoints([['arrival',-56,13],['cove',-48,-25],['cove',-24,-22],['coconut',-15,6],['coconut',5,11],
+    ['crab',28,-17],['crab',45,-20],['sandcastle',62,-7],['sandcastle',69,0]])
 };
-
-type Route=typeof routes[WorldId];
-export type RoutePose=Point & {heading:number};
-
-export function routePose(route:Route,phase:number):RoutePose {
-  const sin=Math.sin(phase),cos=Math.cos(phase);
-  return {x:route.x+route.rx*cos,z:route.z+route.rz*sin,heading:Math.atan2(-route.rx*sin*route.direction,route.rz*cos*route.direction)};
-}
-
-function ahead(p:RoutePose,units:number) {
-  return point(p.x+Math.sin(p.heading)*units,p.z+Math.cos(p.heading)*units);
-}
-
-export function validBike(map:CollisionMap,p:RoutePose) {
-  const floor=map.height(p);
-  return stations.every(station=>{
-    const position=ahead(p,station);
-    return map.valid(position,footprintRadius)&&Math.abs(map.height(position)-floor)<.24;
-  });
-}
-
-function rate(route:Route,phase:number) {
-  return Math.hypot(route.rx*Math.sin(phase),route.rz*Math.cos(phase));
-}
+const start:Record<WorldId,BikePose>={
+  jungle:{x:-75.58,z:40.72,heading:1.52},
+  beach:{x:-65.1,z:19.05,heading:1.85}
+};
+const cruise=cyclingGeometry.frontRadius*Math.PI*2/.8*riderScale;
+const brake=3.7;
+const stopped={speed:0,steer:0};
+type State='planning'|'riding'|'approaching'|'yielding'|'resting';
 
 export class Roaming {
-  pose:RoutePose;
+  pose:BikePose;
   speed=0;
-  state:'resuming'|'cycling'|'slowing'|'yielding'|'stopped'='resuming';
+  state:State='planning';
   readonly ready:boolean;
-  private readonly route:Route;
-  private phase:number;
-  private delay=0;
+  private readonly random:()=>number;
+  private readonly options:Waypoint[];
+  private readonly goal:Point;
+  private readonly visits:Waypoint[]=[];
+  private readonly failed=new Set<string>();
+  private target?:Waypoint;
+  private search?:BikeSearch;
+  private path:BikeLeg[]=[];
+  private leg=0;
+  private legLeft=0;
+  private remaining=0;
+  private pause=0;
+  private blocked=0;
+  private detour=false;
+  private steer=0;
+  private exhausted=false;
+  private waitForPlayer?:Point;
 
-  constructor(world:WorldId,private readonly map:CollisionMap) {
-    this.route=routes[world];
-    this.phase=this.route.start;
-    this.pose=routePose(this.route,this.phase);
-    this.ready=Array.from({length:240},(_,i)=>routePose(this.route,i/240*turn)).every(p=>validBike(map,p));
+  constructor(world:WorldId,private readonly map:CollisionMap,seed=Math.floor(Math.random()*0x100000000)) {
+    this.pose={...start[world]};
+    this.goal=adventures[world].destination;
+    this.options=destinations[world];
+    this.random=rng(seed);
+    this.ready=this.safe(this.pose);
   }
 
   get rootPosition() { return ahead(this.pose,rearAxleOffset); }
+  get targetZone() { return this.target?.zone??null; }
+  get visitedZones() { return [...new Set(this.visits.map(p=>p.zone))]; }
+
+  private safe=(p:BikePose)=>distance(p,this.goal)>9&&validBike(this.map,p);
+
+  private plan(player:Point) {
+    const last=this.visits[this.visits.length-1];
+    const recent=this.visits.slice(-4);
+    const choices=this.options.filter(p=>!this.failed.has(p.id)&&distance(this.pose,p)>7&&p.id!==last?.id);
+    if(!choices.length) {
+      this.exhausted=true;
+      this.waitForPlayer=this.detour?{...player}:undefined;
+      this.state='resting';
+      return;
+    }
+    const score=(p:Waypoint)=> {
+      const gap=distance(this.pose,p);
+      const nearby=this.visits.length===0&&!this.detour;
+      return (nearby?gap:Math.abs(gap-42))+(recent.some(a=>a.zone===p.zone)?27:0)+
+        (last?.zone===p.zone?30:0)+(this.visits.some(a=>a.zone===p.zone)?11:0)+this.random()*10;
+    };
+    this.target=choices.map(p=>({p,cost:score(p)})).sort((a,b)=>a.cost-b.cost)[0].p;
+    const avoid=this.detour?{...player}:undefined;
+    this.search=new BikeSearch(this.pose,this.steer,this.target,
+      p=>distance(p,this.goal)>9.2&&validBike(this.map,p,1.03)&&(!avoid||distance(ahead(p,rearAxleOffset),avoid)>2.25),
+      p=>this.map.valid(p,2.2));
+    this.state='planning';
+  }
+
+  private abandon() {
+    if(this.target) this.failed.add(this.target.id);
+    this.search=undefined;this.target=undefined;this.path=[];this.speed=0;this.pause=.3;
+    this.state='planning';
+  }
 
   step(dt:number,player:Point) {
-    if(!this.ready||dt<=0) return noTravel;
-    const gap=distance(this.rootPosition,player);
-    if(gap<2.45) this.delay=.45;
-    else this.delay=Math.max(0,this.delay-dt);
-    const rateHere=rate(this.route,this.phase);
-    const curvature=this.route.rx*this.route.rz/rateHere**3;
-    const bendSpeed=cruiseSpeed/(1+Math.max(0,curvature-.22)*1.8);
-    const requested=this.delay>0?0:Math.min(bendSpeed,Math.max(0,(gap-2.28)*1.25));
-    const old=this.speed;
-    this.speed+=Math.max(-3.7*dt,Math.min(1.8*dt,requested-this.speed));
-    const travel=(this.speed+old)*.5*dt;
-    if(travel<1e-6) {this.state='stopped';return noTravel;}
-    const delta=this.route.direction*travel/rate(this.route,this.phase+this.route.direction*travel/(2*rateHere));
-    const next=routePose(this.route,this.phase+delta);
-    const steer=Math.atan2(angleDelta(this.pose.heading,next.heading)*cyclingGeometry.wheelbase*scale,travel);
-    if(!validBike(this.map,next)||Math.abs(steer)>cyclingGeometry.maxSteer||distance(ahead(next,rearAxleOffset),player)<1.95) {
-      this.speed=0;this.state='stopped';return noTravel;
+    if(!this.ready||dt<=0) return stopped;
+    if(this.exhausted) {
+      if(!this.waitForPlayer||distance(player,this.waitForPlayer)<3.2) return stopped;
+      this.exhausted=false;
+      this.failed.clear();
     }
-    this.phase=(this.phase+delta+turn)%turn;
+    if(this.pause>0) {this.pause-=dt;return stopped;}
+    if(!this.path.length) {
+      // Bound each slice, so route searches can span several game frames.
+      if(!this.search) this.plan(player);
+      const result=this.search?.advance();
+      if(result===null) this.abandon();
+      if(result?.length) {
+        this.path=result;this.search=undefined;this.leg=0;this.legLeft=result[0].length;
+        this.remaining=result.reduce((sum,leg)=>sum+leg.length,0);
+        this.blocked=0;this.detour=false;
+      }
+      return stopped;
+    }
+    const segment=this.path[this.leg];
+    const gap=distance(this.rootPosition,player);
+    const cruiseForBend=cruise*(1-.27*Math.abs(segment.steer)/cyclingGeometry.maxSteer);
+    const targetSpeed=Math.min(cruiseForBend,Math.sqrt(2*brake*this.remaining),Math.max(0,(gap-2.3)*1.1));
+    const blocked=targetSpeed<.09&&gap<2.5&&this.remaining>.3;
+    if(blocked) this.blocked+=dt;
+    else this.blocked=0;
+    if(this.blocked>3.4&&gap>1.6) {this.detour=true;this.abandon();return stopped;}
+    const old=this.speed;
+    this.speed+=Math.max(-brake*dt,Math.min(1.8*dt,targetSpeed-this.speed));
+    const travel=Math.min(this.legLeft,Math.max(.025,this.speed+old)*.5*dt);
+    if(blocked&&this.speed===0) {this.state='yielding';return stopped;}
+    const next=advanceBike(this.pose,travel,segment.steer);
+    if(!this.safe(next)) {this.abandon();return stopped;}
+    if(distance(ahead(next,rearAxleOffset),player)<1.88) {
+      this.speed=0;this.state='yielding';return stopped;
+    }
     this.pose=next;
-    this.state=requested<bendSpeed-.02?'yielding':this.speed<requested-.02?'resuming':bendSpeed<cruiseSpeed-.11?'slowing':'cycling';
-    return {speed:travel/(Math.cos(steer)*scale*dt),steer};
+    this.remaining-=travel;
+    this.legLeft-=travel;
+    this.steer=segment.steer;
+    this.state=gap<4.3?'yielding':this.remaining<3?'approaching':'riding';
+    if(this.legLeft<=1e-7) {
+      this.leg++;
+      if(this.leg<this.path.length) this.legLeft=this.path[this.leg].length;
+      else {
+        if(this.target) {
+          this.visits.push(this.target);
+          if(this.visits.length>50) this.visits.shift();
+        }
+        this.failed.clear();this.path=[];this.target=undefined;this.speed=0;
+        this.pause=.55+this.random()*.55;this.state='resting';
+      }
+    }
+    return {speed:travel/(riderScale*dt*Math.cos(this.steer)),steer:this.steer};
   }
 }

@@ -8,7 +8,7 @@
 - `world.ts`, `art.ts`, `structures.ts`, `objects.ts` and `effects.ts` build and animate the visuals. `game.ts` coordinates gameplay. Progress and user settings are versioned in `persistence.ts`.
 - `ui.ts`, `locale.ts` and the CSS files own interface layouts and translations. `scripts/offline.mjs` versions the production service worker against the built contents.
 
-- `src/characters/noah/` owns the loaded tricycle, the supplied mechanical runtime and autonomous routes. `minimap.ts` shares world coordinates with gameplay and keeps its own modal pause reason.
+- `src/characters/noah/` owns the loaded tricycle, the supplied mechanical runtime and destination-based navigation. Validate the full tricycle footprint along every planned and applied segment. `minimap.ts` shares world coordinates with gameplay and keeps its own modal pause reason.
 
 ## Conventions
 
@@ -28,4 +28,4 @@ Keep walkable routes continuous. Solid railings, houses, trees, rocks and water 
 
 Size the renderer and camera from the same observed container. Keep camera collision independent of player collision. Allow automatic yaw only on tap routes and keep manual motion screen-relative. Use local sightlines and whole-component fading for actual blockers. Keep the movement reference locked through a continuous gesture and verify the character framing before publishing camera changes.
 
-Keep exploration forgiving, puzzle-free on the main route and independent of jumping. Register each world in adventures.ts and preserve campaign achievements during save migration. Pause both worlds and their stories on portrait touch viewports. Follow each geometry change with route reachability and boundary tests. Run typecheck, lint, Vitest and Playwright where supported. Before publication, inspect desktop, portrait and landscape screenshots and check both touch schemes, save restoration and the cached production build.
+Keep exploration forgiving, puzzle-free on the main route and independent of jumping. Register each world in adventures.ts and preserve campaign achievements during save migration. Pause both worlds and their stories on portrait touch viewports. Keep persistent hints on the map and maintain one-to-one migration of legacy Beach item IDs. Follow each geometry change with route reachability and boundary tests. Run typecheck, lint, Vitest and Playwright where supported. Before publication, inspect desktop, portrait and landscape screenshots and check both touch schemes, save restoration and the cached production build.

@@ -8,7 +8,7 @@ import { PlayerMotion } from '../../src/physics';
 import { Adventure,SaveSystem,newProgress,progressKey,saveKey } from '../../src/persistence';
 
 describe('world registry and physical beaches',()=>{
-  it('offers sixty distinct walkable shells and five connected beach checkpoints',()=>{
+  it('offers sixty distinct walkable coconuts and five connected beach checkpoints',()=>{
     const beach=adventures.beach;
     const map=makeBeachCollision();
     const valid=(p:Parameters<typeof map.valid>[0])=>map.valid(p);

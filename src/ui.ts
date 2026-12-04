@@ -14,7 +14,7 @@ const icon=(value:string)=>'<span class="symbol" aria-hidden="true">'+value+'</s
 
 interface WorldCard { id:WorldId; collected:number; completed:boolean; unlocked:boolean }
 const storyText:Record<Exclude<Beat,'complete'>,TextKey>={arrival:'storyArrival',welcome:'storyWelcome',sharing:'storySharing',
-  seating:'storySeating',eating:'storyEating',building:'storyBuilding',decorating:'storyDecorating',celebrating:'storyCelebrate'};
+  seating:'storySeating',eating:'storyEating',preparing:'storyPrepare',building:'storyBuilding',growing:'storyGrowth',celebrating:'storyCelebrate'};
 
 export class UI {
   readonly canvas: HTMLCanvasElement;
@@ -208,8 +208,8 @@ export class UI {
   }
   private updateLabels() {
     this.adventureMap.labels();
-    el('banana-label').textContent=this.t(this.world==='beach'?'shells':'bananas');
-    this.root.querySelector('.score .fruit')!.textContent=this.world==='beach'?'🐚':'🍌';
+    el('banana-label').textContent=this.t(this.world==='beach'?'coconuts':'bananas');
+    this.root.querySelector('.score .fruit')!.textContent=this.world==='beach'?'🥥':'🍌';
     el('banana-number').textContent=this.totals.all+' / 60';
     el('zone-name').textContent=this.t(this.zone);
     el('zone-score').textContent=this.totals.zone+' / '+this.totals.max+(this.totals.zone===this.totals.max?' ✦':'');
@@ -292,7 +292,7 @@ export class UI {
       case 'worlds': {
         const cards=this.cards.map(card=>
           '<article class="world-card"><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
-          this.t(card.id)+'</h3><p>'+(card.id==='beach'?'🐚':'🍌')+' '+card.collected+' / 60'+
+          this.t(card.id)+'</h3><p>'+(card.id==='beach'?'🥥':'🍌')+' '+card.collected+' / 60'+
           (card.completed?' · '+this.t('worldDone'):'')+'</p>'+
           (card.unlocked?button('select:'+card.id,card.collected?'continue':'start','primary'):
             '<p class="world-lock">'+this.t('worldLocked')+'</p>')+'</div></article>').join('');
@@ -301,10 +301,10 @@ export class UI {
       }
       case 'victory': panel.innerHTML=this.modal(this.world==='beach'?'beachComplete':'jungleComplete',
         '<p>'+this.t(this.world==='beach'?'buildingValue':'sharingValue')+'</p><p>'+
-        this.t(this.world==='beach'?'shellAchievement':'collected')+'</p><div class="stack">'+
+        this.t(this.world==='beach'?'coconutAchievement':'collected')+'</p><div class="stack">'+
         (this.world==='jungle'?button('next','nextAdventure','primary','▶'):'')+
         button('worlds','worldMap','secondary')+button('explore','explore','secondary')+
-        button('replay','replayStory','secondary','↻')+'</div>',this.world==='beach'?'🐚':'🍌'); break;
+        button('replay','replayStory','secondary','↻')+'</div>',this.world==='beach'?'🥥':'🍌'); break;
       case 'story': panel.replaceChildren(); break;
       case 'game': panel.replaceChildren(); break;
     }

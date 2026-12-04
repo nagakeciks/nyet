@@ -1,5 +1,7 @@
 # NPC roaming
 
+This guide records the original patrols. The current game uses [destination-based free roaming](NOAH_FREE_ROAMING.md).
+
 One Noah rides near Monkey’s Home or Arrival Beach in the currently played world. The Jungle loop is centered at `(-76, 45)` with radii 6.2 and 4.3. The Beach loop is centered at `(-66, 13)` with radii 4.3 and 6.2 and travels in the opposite direction. A tangent supplies heading at every point, including across the loop seam. Each loop stays away from narrow bridges and story destinations.
 
 The controller integrates rear-axle travel at 60 Hz and caps elapsed time to 100 ms per frame. The derivative of the path provides speed conversion and turning curvature. Resolving the change in heading and rear travel yields the same steering angle and front travel used by the supplied mechanical rig.

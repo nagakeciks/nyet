@@ -7,7 +7,8 @@ import { RigAnimation, supplied } from './animation';
 import type { StoryPose } from './animation';
 import type { Point } from './level';
 import type { PlayerMotion } from './physics';
-import { banana } from './objects';
+import { StoryGrip } from './story-props';
+import type { StoryProp } from './story-props';
 
 export const modelURL='/assets/models/monkey-draco.glb';
 export async function loadMonkey(progress:(value:number)=>void) {
@@ -91,7 +92,8 @@ export class Character {
   private readonly shadow=contactShadow();
   private readonly limb?:T.Object3D;
   private readonly rig:T.Object3D;
-  private readonly snack=banana();
+  private readonly grip:StoryGrip;
+  get heldProp() { return this.grip.held??null; }
   private accessory?:T.Group;
   get limbPose() { return this.limb?.quaternion.toArray()??[]; }
 
@@ -123,14 +125,7 @@ export class Character {
     this.limb=this.rig.getObjectByName('mixamorigLeftLeg');
     this.clips=model.animations.map(clip=>({name:clip.name,duration:clip.duration}));
     this.animation=new RigAnimation(this.rig,model.animations);
-    const palm=this.rig.getObjectByName('mixamorigRightHand');
-    if(palm) {
-      this.snack.scale.setScalar(.12/scale);
-      this.snack.position.set(-.012,.017,.019);
-      this.snack.rotation.set(-.3,.55,Math.PI*.43);
-      palm.add(this.snack);
-    }
-    this.snack.visible=false;
+    this.grip=new StoryGrip(this.rig);
     if(colour!==undefined) this.makeScarf(colour);
   }
 
@@ -152,11 +147,11 @@ export class Character {
     neck.add(this.accessory);
   }
 
-  story(p:Point,floor:number,facing:number,pose:StoryPose,hasBanana:boolean,dt:number,pace=1) {
+  story(p:Point,floor:number,facing:number,pose:StoryPose,prop:StoryProp|undefined,dt:number,pace=1) {
     this.root.position.set(p.x,floor,p.z);
     this.shadow.position.y=.032;
     this.visual.rotation.y=facing;
-    this.snack.visible=hasBanana;
+    this.grip.show(prop);
     this.animation.story(pose,dt,pace);
     if(pose==='sit'||pose==='eat') {
       const frame=T.MathUtils.clamp(this.animation.time/2.966667*seatSamples,0,seatSamples);
@@ -170,7 +165,7 @@ export class Character {
     this.shadow.position.y=floor-m.position.y+.035;
     this.visual.position.y=0;
     this.visual.rotation.y=menu?.33:m.facing;
-    this.snack.visible=false;
+    this.grip.show();
     const speed=menu?0:Math.hypot(m.velocity.x,m.velocity.z);
     this.animation.update(speed,!menu&&(!m.grounded||m.landed>.025),celebrating,dt);
   }

@@ -43,7 +43,7 @@
 .map-bridge { fill: #f1cc9c; stroke: #895b48; stroke-width: .85; }
 .map-checkpoint { fill: #fff4df; stroke: #775938; stroke-width: .6; }
 .map-item circle { fill: #ffd668; stroke: #886443; stroke-width: .45; }
-[data-world=beach] .map-item circle { fill: #daedf3; stroke: #487b87; }
+[data-world=beach] .map-item circle { fill: #b37745; stroke: #633f26; }
 .map-item g, .map-zone { display: none; }
 .map-player { fill: #723b60; stroke: #fff6ee; stroke-width: .9; stroke-linejoin: round; paint-order: stroke fill; }
 .map-rider { fill: #edf4ff; stroke: #274e77; stroke-width: .72; stroke-linecap: round; stroke-linejoin: round; }
@@ -58,7 +58,12 @@
 .map-item[data-collected] { display: none; }
 #map-sheet .map-item circle { display: none; }
 #map-sheet .map-item g { display: block; fill: #ffd44f; stroke: #89593b; stroke-width: .48; }
-#map-sheet [data-world=beach] .map-item g { fill: #fff5e5; stroke: #337488; }
+#map-sheet [data-world=beach] .map-item g { fill: #bd8353; stroke: #754820; }
+#map-sheet [data-world=beach] .map-item g circle { display: block; fill: #633c26; stroke: none; }
+.map-item[data-hint] > circle, #map-sheet .map-item[data-hint] > circle {
+  display: block; fill: #fff2a2; stroke: #476a4e; stroke-width: 1.5;
+  transform: scale(2.5);
+}
 #map-sheet .map-zone {
   display: block; text-anchor: middle; font: 800 4.35px system-ui,sans-serif;
   fill: #2a4736; stroke: #fff2c8; stroke-width: 1.5; paint-order: stroke fill; stroke-linejoin: round;

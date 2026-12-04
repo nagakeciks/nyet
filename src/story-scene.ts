@@ -2,12 +2,13 @@ import * as T from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { Character } from './character';
 import type { WorldDefinition } from './adventures';
-import type { Beat, Cinematic } from './cinematic';
+import type { Cinematic } from './cinematic';
 import type { Point } from './level';
 import { castlePoint } from './beach';
 import { cube, disc, mesh, trunk } from './art';
 import { banana } from './objects';
-import { shell } from './shell';
+import { coconut } from './coconut';
+import type { StoryProp } from './story-props';
 import { disposeScenery } from './environment';
 import { walkLine } from './navigation';
 
@@ -15,7 +16,8 @@ const friends=[
   {name:'Momo',colour:0x58bde5},{name:'Mimi',colour:0xee87a7},
   {name:'Kiki',colour:0xf3cb55},{name:'Bobo',colour:0xf18953}
 ];
-const formation=[[-3.25,-.55],[-1.65,-2.25],[1.65,-2.25],[3.25,-.55]];
+const formation=[[-3.24,-.28],[-1.71,-1.92],[1.71,-1.92],[3.24,-.28]];
+const buildingSpots=[[-2.05,3.5],[-4.04,1.8],[-3.56,-.32],[.23,3.55],[2.60,2.78]];
 const yawTo=(from:Point,to:Point)=>Math.atan2(to.x-from.x,to.z-from.z);
 const lerp=T.MathUtils.lerp;
 
@@ -38,7 +40,7 @@ function cloth(width:number,depth:number,height:(x:number,z:number)=>number) {
   return group;
 }
 
-function basket() {
+function basket(coconuts=false) {
   const g=new T.Group();
   g.add(mesh(disc,0xab7548,[.72,.115,.65],[0,.08,0]));
   for(let j=0;j<3;j++){
@@ -50,8 +52,8 @@ function basket() {
   }
   const bunch=new T.Group();
   for(let i=0;i<6;i++) {
-    const item=banana();item.scale.setScalar(.5);
-    item.position.set(Math.cos(i*1.5)*.29,.36+i*.024,Math.sin(i*1.5)*.27);
+    const item=coconuts?coconut(i):banana();item.scale.setScalar(coconuts?.61:.48);
+    item.position.set(Math.cos(i*1.5)*.29,(coconuts?.46:.36)+i*.024,Math.sin(i*1.5)*.27);
     item.rotation.set(i*.17,i*.74,.2);bunch.add(item);
   }
   g.add(bunch);
@@ -83,16 +85,10 @@ function castle() {
   const flag=new T.Shape();flag.moveTo(0,0);flag.lineTo(1.15,-.26);flag.lineTo(0,-.53);
   const banner=new T.Mesh(new T.ShapeGeometry(flag),new T.MeshStandardMaterial({color:0xf88c83,side:T.DoubleSide}));
   banner.position.set(0,4.86,-.1);stages[3].add(banner);
-  for(let i=0;i<13;i++) {
-    const a=i*Math.PI*2/13;
-    const item=shell(i);item.scale.setScalar(.46);
-    item.position.set(Math.cos(a)*2.32,.28,Math.sin(a)*2.10);
-    item.rotation.y=-a;stages[4].add(item);
-  }
-  for(let i=0;i<5;i++){
-    const item=shell(i);item.scale.setScalar(.39);
-    item.position.set((i-2)*.25,1.85-Math.abs(i-2)*.11,1.4);
-    item.rotation.x=.55;stages[4].add(item);
+  for(const [x,z,colour] of [[-1.7,-1.25,0x79c8bc],[1.7,1.25,0xffd06b]]) {
+    stages[4].add(mesh(trunk,0xbc734f,[.036,.79,.036],[x,2.94,z]));
+    const pennant=new T.Mesh(new T.ShapeGeometry(flag),new T.MeshStandardMaterial({color:colour,side:T.DoubleSide}));
+    pennant.position.set(x,3.33,z);pennant.scale.setScalar(.52);stages[4].add(pennant);
   }
   return stages;
 }
@@ -107,11 +103,11 @@ export class StoryScene {
   private readonly props=new T.Group();
   private readonly stages:T.Group[]=[];
   private readonly center:Point;
-  private readonly snackBasket?:T.Group;
-  private previous?:Beat;
+  private previous?:string;
   private start?:Point;
   private approach:Point;
   get clips() { return this.cast.map(character=>character.animation.clip); }
+  get heldProps() { return this.cast.map(character=>character.heldProp); }
   get names() { return ['Nyet',...friends.map(friend=>friend.name)]; }
 
   constructor(private definition:WorldDefinition,model:GLTF,hero:Character,
@@ -122,19 +118,24 @@ export class StoryScene {
     this.anchors=formation.map(([x,z])=>this.at(x,z));
     this.approach=this.at(0,1.75);
     if(definition.ending==='picnic') {
-      const mat=cloth(7.1,4.9,(x,z)=>ground(this.at(x,z)));
+      const mat=cloth(7.8,5.1,(x,z)=>ground(this.at(x,z)));
       mat.position.set(this.center.x,0,this.center.z);
       this.props.add(mat);
-      this.snackBasket=basket();
-      this.place(this.snackBasket,this.at(.1,.15));
-      this.props.add(this.snackBasket);
+      const bananas=basket();
+      this.place(bananas,this.at(.1,.15));
+      this.props.add(bananas);
     } else {
       this.stages=castle();
+      const harvest=basket(true);
+      this.place(harvest,this.at(-1.25,1.55));
+      this.props.add(harvest);
       for(const stage of this.stages) { this.place(stage,castlePoint);this.props.add(stage); }
       for(const [x,z,colour] of [[2,2.9,0xfa8d82],[.1,-3.25,0x62c6c8],[-3.7,3.2,0xe8a35f]]) {
         const p=this.at(x,z);
         this.props.add(mesh(disc,colour,[.43,.58,.43],[p.x,ground(p)+.31,p.z]));
-        this.props.add(mesh(cube,0xe19b68,[.14,.86,.10],[p.x+.34,ground(p)+.51,p.z+.13]));
+        const toy=mesh(cube,0xe19b68,[.105,.82,.10],[p.x+.34,ground(p)+.35,p.z+.13]);
+        toy.rotation.z=.5;this.props.add(toy);
+        this.props.add(mesh(disc,0xecc38b,[.7,.23,.62],[p.x-.62,ground(p)+.09,p.z+.42]));
       }
     }
     this.inactive(0,false);
@@ -148,7 +149,7 @@ export class StoryScene {
     if(this.root.visible!==nearby) this.root.visible=nearby;
     if(!nearby) return;
     this.stages.forEach((group,i)=>group.visible=finished||i===0);
-    this.anchors.forEach((p,i)=>this.cast[i+1].story(p,this.ground(p),yawTo(p,this.center),'stand',false,dt));
+    this.anchors.forEach((p,i)=>this.cast[i+1].story(p,this.ground(p),yawTo(p,this.center),'stand',undefined,dt));
   }
 
   begin(position:Point) {
@@ -161,50 +162,66 @@ export class StoryScene {
   update(timeline:Cinematic,dt:number) {
     this.root.visible=true;
     const beat=timeline.beat,progress=timeline.fraction,picnic=this.definition.ending==='picnic';
-    this.changedShot=beat!==this.previous;
-    this.previous=beat;
     const seated=picnic&&['seating','eating','celebrating','complete'].includes(beat);
-    const working=!picnic&&['building','decorating','celebrating','complete'].includes(beat);
-    const food=picnic&&['sharing','seating','eating'].includes(beat);
+    const working=!picnic&&['preparing','building','growing','celebrating','complete'].includes(beat);
+    const biteClose=picnic&&beat==='eating'&&timeline.elapsed>=1.02&&timeline.elapsed<2.52;
+    const toolClose=!picnic&&beat==='building'&&timeline.elapsed>=.85&&timeline.elapsed<3.2;
+    const shot=beat+(biteClose||toolClose?'-close':'');
+    this.changedShot=shot!==this.previous;
+    this.previous=shot;
     for(const [i,character] of this.cast.entries()) {
-      const offset=i?formation[i-1]:[0,-1.15];
+      const offset=i?formation[i-1]:[0,-2.42];
       let actor=this.at(offset[0],offset[1]);
       if(i===0&&!seated&&!working) {
         const start=this.start??this.approach;
         actor=beat==='arrival'?{x:lerp(start.x,this.approach.x,progress),z:lerp(start.z,this.approach.z,progress)}:this.approach;
       }
-      const buildingPoint=!picnic&&working?{x:castlePoint.x+(offset[0]-.5)*.95-2.5,z:castlePoint.z+offset[1]+4.3}:actor;
-      if(working) actor=buildingPoint;
-      const facing=beat==='arrival'&&i===0?yawTo(this.start??actor,this.approach):
-        yawTo(actor,!picnic&&working?castlePoint:this.at(0,.8));
-      const share=food&&(beat!=='sharing'||progress>.15+i*.12);
-      const eating=beat==='eating'&&timeline.elapsed>=.20+i*.12;
+      if(working) {
+        const [x,z]=buildingSpots[i];
+        actor={x:castlePoint.x+x,z:castlePoint.z+z};
+      }
+      const reveal=working&&(beat==='celebrating'||beat==='complete');
+      const look=reveal?{x:castlePoint.x-2.6,z:castlePoint.z+10.5}:working?castlePoint:this.at(0,.95);
+      const facing=beat==='arrival'&&i===0?yawTo(this.start??actor,this.approach):yawTo(actor,look);
+      const eating=beat==='eating'&&timeline.elapsed>=.12+i*.11;
       const walking=beat==='arrival'&&i===0&&this.start&&Math.hypot(this.start.x-this.approach.x,this.start.z-this.approach.z)>.15;
-      // A cut from the basket to the group introduces the authored seated pose.
-      const continueChew=beat==='celebrating'&&picnic;
-      const making=working&&(beat==='building'||beat==='decorating')&&timeline.elapsed>.06+i*.15;
-      const pose=eating||continueChew?'eat':seated?'sit':walking?'walk':making?'work':'stand';
-      character.story(actor,this.ground(actor)+(seated?.040:0),facing,pose,share,dt,.93+i*.025);
+      const making=working&&(beat==='building'||beat==='growing')&&timeline.elapsed>.07+i*.14;
+      const usingTools=working&&!reveal;
+      const pose=eating||picnic&&beat==='celebrating'?'eat':seated?'sit':walking?'walk':usingTools?'work':'stand';
+      let prop:StoryProp|undefined;
+      if(picnic&&seated) prop=beat==='celebrating'||beat==='complete'?'peel':'banana';
+      if(usingTools) prop=i%2===0?'spade':'bucket';
+      character.story(actor,this.ground(actor)+(seated?.044:0),facing,pose,prop,usingTools&&!making?0:dt,.94+i*.021);
     }
-    if(this.snackBasket) this.snackBasket.visible=beat!=='eating'||progress<.84;
     if(!picnic) {
       let last=0;
-      if(beat==='building') last=Math.min(3,Math.floor(progress*4));
-      if(beat==='decorating') last=progress>.32?4:3;
+      if(beat==='building') last=progress<.28?0:progress<.68?1:2;
+      if(beat==='growing') last=progress<.32?2:progress<.69?3:4;
       if(beat==='celebrating'||beat==='complete') last=4;
       this.stages.forEach((group,i)=>group.visible=i<=last);
     }
-    const center=!picnic&&working?castlePoint:this.center;
-    const focusY=this.ground(center)+(seated?.79:1.28);
-    const close=beat==='sharing'||beat==='decorating';
-    const x=beat==='arrival'?3.8:close?4.1:lerp(-1.2,1.15,progress);
-    const z=beat==='arrival'?9.4:close?(working?10.1:7.9):11.55;
-    this.focus.set(center.x+(working?-1.4:0),focusY,center.z);
-    this.eye.set(center.x+x-(working?2:0),focusY+(close?3.7:4.2),center.z+z);
+    if(biteClose) {
+      const actor=this.cast[0].root.position;
+      this.focus.set(actor.x-.10,actor.y+.91,actor.z+.21);
+      this.eye.set(actor.x-1.82,actor.y+1.69,actor.z+3.12);
+      return;
+    }
+    if(toolClose) {
+      this.focus.set(castlePoint.x-2.28,this.ground(castlePoint)+1.05,castlePoint.z+1.48);
+      this.eye.set(castlePoint.x-6.55,this.focus.y+2.15,castlePoint.z-2.8);
+      return;
+    }
+    const center=working?castlePoint:this.center;
+    const focusY=this.ground(center)+(seated?.92:working?1.64:1.24);
+    const sharingPicnic=picnic&&beat==='sharing';
+    this.focus.set(center.x+(working?-1.04:0),focusY,center.z+(seated?-.76:0));
+    const side=beat==='arrival'?3.8:sharingPicnic?2.8:working?-2.6:lerp(-.92,.65,progress);
+    const lift=sharingPicnic?2.98:working?3.8:seated?2.82:3.85;
+    const back=sharingPicnic?7.1:working?10.5:seated?9.15:9.4;
+    this.eye.set(center.x+side,focusY+lift,center.z+back);
   }
 
   restore() {
-    if(this.snackBasket) this.snackBasket.visible=true;
     this.previous=undefined;
   }
 

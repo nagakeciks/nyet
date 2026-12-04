@@ -9,7 +9,8 @@ import type { Point } from '../../level';
 import type { CollisionMap } from '../../physics';
 import { createCyclingRig, cyclingGeometry } from './RuntimeCycling.mjs';
 import type { CyclingRig } from './RuntimeCycling.mjs';
-import { riderScale, Roaming } from './roaming';
+import { riderScale } from './bike-path';
+import { Roaming } from './roaming';
 
 const asset='/assets/characters/noah/Noah_Cycling_Mobile.glb';
 const centerClip='Pedal_Loop_Fast';
@@ -64,7 +65,7 @@ export class Noah {
   get stats() {
     this.rig.root.getWorldPosition(this.positionCache);
     return {position:this.positionCache.toArray(),rear:this.roaming.pose,state:this.roaming.state,speed:this.roaming.speed,
-      phase:this.rig.phase,steer:this.steer,clip:centerClip,clips:this.clips,visible:this.scene.visible,valid:this.roaming.ready};
+      phase:this.rig.phase,steer:this.steer,visitedZones:this.roaming.visitedZones,targetZone:this.roaming.targetZone,clip:centerClip,clips:this.clips,visible:this.scene.visible,valid:this.roaming.ready};
   }
 
   update(dt:number,player:Point,active:boolean) {

@@ -1,4 +1,5 @@
 import { distance } from './level';
+import { legacyBeachItems } from './beach';
 import { adventures, isWorld } from './adventures';
 import type { WorldDefinition, WorldId } from './adventures';
 import type { Point, ZoneId } from './level';
@@ -23,6 +24,7 @@ export const defaults: Settings = {
 interface StoragePort { getItem(key: string): string|null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export const saveKey = 'nyet.adventure.v1';
 export const progressKey = 'nyet.adventure.v2';
+export const legacyBeachKey = 'nyet.adventure.v2.seashell-backup';
 export const settingsKey = 'nyet.settings.v1';
 
 export interface Progress {
@@ -54,7 +56,8 @@ export class SaveSystem {
     const definition=adventures[world];
     const ids=new Set(definition.items.map(item=>item.id));
     const zones=new Set(definition.zones.map(zone=>zone.id));
-    const collected=[...new Set(raw.collected.filter(id=>ids.has(id)))];
+    const mapped=world==='beach'?raw.collected.map(id=>legacyBeachItems.get(id)??id):raw.collected;
+    const collected=[...new Set(mapped.filter(id=>ids.has(id)))];
     const visited=[...new Set(raw.visited.filter(id=>zones.has(id)))];
     const checkpoint=raw.checkpoint&&zones.has(raw.checkpoint)?raw.checkpoint:null;
     const fallback=definition.zones.find(zone=>zone.id===checkpoint)?.checkpoint??definition.spawn;
@@ -66,7 +69,8 @@ export class SaveSystem {
 
   private campaign():Campaign {
     try {
-      const raw=JSON.parse(this.store?.getItem(progressKey)??'null') as Partial<Campaign>|null;
+      const original=this.store?.getItem(progressKey)??null;
+      const raw=JSON.parse(original??'null') as Partial<Campaign>|null;
       if(raw?.version===2) {
         const data=freshCampaign();
         const jungle=this.validate(raw.worlds?.jungle??null,'jungle');
@@ -76,6 +80,9 @@ export class SaveSystem {
         if(jungle?.storyComplete||raw.completed?.jungle===true) data.completed.jungle=true;
         if(beach?.storyComplete||raw.completed?.beach===true) data.completed.beach=true;
         if(isWorld(raw.lastWorld)&&(raw.lastWorld==='jungle'||data.completed.jungle)) data.lastWorld=raw.lastWorld;
+        if(original&&Array.isArray(raw.worlds?.beach?.collected)&&raw.worlds.beach.collected.some(id=>legacyBeachItems.has(id))) {
+          this.migrateBeach(original,data);
+        }
         return data;
       }
     } catch { /* fall back to the original save */ }
@@ -89,6 +96,13 @@ export class SaveSystem {
       }
     } catch { /* no recoverable legacy save */ }
     return data;
+  }
+
+  private migrateBeach(original:string,data:Campaign) {
+    try {
+      if(this.store&&!this.store.getItem(legacyBeachKey)) this.store.setItem(legacyBeachKey,original);
+      this.flush(data);
+    } catch { /* read through the migration when a backup cannot be stored */ }
   }
 
   private flush(data:Campaign) {

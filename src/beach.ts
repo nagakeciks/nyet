@@ -20,7 +20,8 @@ export const beachZones=[
   zone('crab',[[12,10],[20,-2],[29,-16],[42,-26],[53,-15]],[[21,-3],[31,1],[38,-6],[37,-15],[47,-17]],10,5,0xf0d784),
   zone('sandcastle',[[53,-15],[65,-12],[70,-1],[65,9],[63,17]],[[65,-12],[58,-7],[56,0],[61,8]],7,3,0xf4db9b)
 ];
-export const shells=makeCollectibles(beachZones,'shell-');
+export const coconuts=makeCollectibles(beachZones,'coconut-');
+export const legacyBeachItems=new Map(coconuts.map(item=>[item.id.replace(/^coconut-/,'shell-'),item.id]));
 export const beachRouteDistance=(p:Point)=>Math.min(...beachZones.map(region=>
   Math.min(pathDistance(p,region.path),pathDistance(p,region.detour))));
 export const beachHuts=[

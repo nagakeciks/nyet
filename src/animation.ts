@@ -77,8 +77,8 @@ function workClip(root:T.Object3D) {
   for(const [name,axis,angles] of [
     ['mixamorigSpine2',new T.Vector3(1,0,0),[0,.17,.26,.11,0]],
     ['mixamorigHead',new T.Vector3(1,0,0),[0,.10,.19,.07,0]],
-    ['mixamorigRightArm',new T.Vector3(0,0,1),[0,.22,.48,.24,0]],
-    ['mixamorigRightForeArm',new T.Vector3(1,0,0),[0,.27,.49,.28,0]]
+    ['mixamorigRightArm',new T.Vector3(1,0,0),[.24,.54,.78,.43,.24]],
+    ['mixamorigRightForeArm',new T.Vector3(1,0,0),[.32,.62,.84,.51,.32]]
   ] as const) {
     const bone=root.getObjectByName(name);
     if(!bone) continue;

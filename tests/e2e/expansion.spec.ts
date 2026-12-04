@@ -1,10 +1,10 @@
 import { expect,test } from '@playwright/test';
-import { beachEnding,beachZones,shells } from '../../src/beach';
+import { beachEnding,beachZones,coconuts } from '../../src/beach';
 import { distance } from '../../src/level';
 import { cross,keyboard,open,snapshot } from './driver';
 
-test('collects all Sunny Beach shells with keyboard and completes the sandcastle',async({page,browserName},info)=>{
-  test.skip(browserName!=='webkit','The full shell route uses the accelerated WebKit renderer on Windows.');
+test('collects all Sunny Beach coconuts with keyboard and completes the sandcastle',async({page,browserName},info)=>{
+  test.skip(browserName!=='webkit','The full coconut route uses the accelerated WebKit renderer on Windows.');
   await page.addInitScript(()=>{
     if(!localStorage.getItem('nyet.adventure.v2')) localStorage.setItem('nyet.adventure.v2',JSON.stringify({
       version:2,lastWorld:'jungle',completed:{jungle:true},worlds:{}
@@ -19,7 +19,7 @@ test('collects all Sunny Beach shells with keyboard and completes the sandcastle
   const controls=keyboard(page);
   for(const zone of beachZones) {
     await cross(page,controls,zone.checkpoint);
-    let items=shells.filter(item=>item.zone===zone.id);
+    let items=coconuts.filter(item=>item.zone===zone.id);
     while(items.length) {
       const state=await snapshot(page);
       const ids=new Set(state.collected);
@@ -38,7 +38,7 @@ test('collects all Sunny Beach shells with keyboard and completes the sandcastle
   await page.locator('#story-interact').click();
   await expect.poll(async()=> (await snapshot(page)).story,{timeout:15000}).toBe('building');
   await page.screenshot({path:info.outputPath('building.png')});
-  await expect.poll(async()=> (await snapshot(page)).story,{timeout:20000}).toBe('decorating');
+  await expect.poll(async()=> (await snapshot(page)).story,{timeout:20000}).toBe('growing');
   await page.screenshot({path:info.outputPath('decorating.png')});
   await expect(page.getByRole('heading',{name:'Sunny Beach Complete!'})).toBeVisible({timeout:25000});
   await page.screenshot({path:info.outputPath('sunny-beach-complete.png')});

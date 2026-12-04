@@ -6,6 +6,6 @@ Tap or click the map under the top-right HUD buttons to see the full adventure m
 
 The SVG viewBox uses world X and Z directly with one uniform scale, X to the right and negative Z at the top. The player pointer uses the authoritative motion heading. The camera has no dependency into either the map's orientation or its coordinates. Noah's marker reads the combined rider root position. Friends are grouped into the final destination marker.
 
-Collection updates remove a marker by ID immediately. Starting or resuming reads the authoritative collected IDs for that world. The destination becomes a gold star when the player has all 60 items. The compact map uses dots, while the expanded map shows item icons and zone labels over the same geometry.
+Collection updates remove a marker by ID immediately. Starting or resuming reads the authoritative collected IDs for that world. The destination becomes a gold star when the player has all 60 items. The compact map uses dots, while the expanded map shows banana or coconut icons and zone labels over the same geometry. Hints highlight one remaining collectible on the map. The temporary 3D circle marks a target the player chose for tap-to-move.
 
 Opening the map adds a separate pause reason. It freezes gameplay and animations, clears manual input and cancels active guidance movement. Landscape and document-visibility pauses still apply independently. The overlay takes focus and blocks pointer access to the world. The map surface is informational and tapping it selects no destination.

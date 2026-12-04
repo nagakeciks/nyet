@@ -1,6 +1,6 @@
 import { bananas, picnic, spawn, zones, zoneAt } from './level';
 import type { BananaSpec, Point, Zone } from './level';
-import { beachEnding, beachSpawn, beachZones, makeBeachCollision, shells } from './beach';
+import { beachEnding, beachSpawn, beachZones, makeBeachCollision, coconuts } from './beach';
 import { makeCollision } from './scenery-data';
 import type { CollisionMap } from './physics';
 
@@ -8,7 +8,7 @@ export type WorldId='jungle'|'beach';
 export interface WorldDefinition {
   id:WorldId;
   title:'jungle'|'beach';
-  collectible:'banana'|'shell';
+  collectible:'banana'|'coconut';
   zones:Zone[];
   items:BananaSpec[];
   spawn:Point;
@@ -19,7 +19,7 @@ export interface WorldDefinition {
 }
 export const adventures:Record<WorldId,WorldDefinition>={
   jungle:{id:'jungle',title:'jungle',collectible:'banana',zones,items:bananas,spawn,destination:picnic,ending:'picnic',collision:makeCollision},
-  beach:{id:'beach',title:'beach',collectible:'shell',zones:beachZones,items:shells,spawn:beachSpawn,destination:beachEnding,
+  beach:{id:'beach',title:'beach',collectible:'coconut',zones:beachZones,items:coconuts,spawn:beachSpawn,destination:beachEnding,
     prerequisite:'jungle',ending:'sandcastle',collision:makeBeachCollision}
 };
 export const worldIds=['jungle','beach'] as const;

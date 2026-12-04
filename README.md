@@ -1,6 +1,6 @@
 # NYET — Monkey’s Little Adventure
 
-NYET is a gentle 3D collection adventure for children ages 4–10. Explore five Banana Jungle zones, collect 60 bananas and share a picnic with four monkey friends. The picnic unlocks Sunny Beach, where 60 seashells decorate a sandcastle built together. Jumping is optional. Look for Noah riding his tricycle near the start of each world.
+NYET is a gentle 3D collection adventure for children ages 4–10. Explore five Banana Jungle zones, collect 60 bananas and share a picnic with four monkey friends. The picnic unlocks Sunny Beach, where 60 coconuts lead to a sandcastle built together. Jumping is optional. Look for Noah riding his tricycle between the different areas of both worlds.
 
 ## Play
 
@@ -9,7 +9,7 @@ NYET is a gentle 3D collection adventure for children ages 4–10. Explore five 
 - **Tap or click** on reachable ground or a collectible to follow a safe path. Manual movement takes over immediately.
 - **Camera** uses Hybrid Smart Follow by default. It may turn during a tap route. Manual motion holds the current view, and Fixed Follow lets you steer the view yourself. Drag horizontally while stationary or use the recenter icon.
 - **Adventure map** opens from the mini-map beneath the upper-right controls. It shows the trails, remaining collectibles, Noah and the story destination. Open it to pause play while you look around the map.
-- **Hints and saves** use the question-mark button and per-world checkpoints. Continue Adventure restores the last world. World Map shows both adventures. The first run also migrates existing Jungle saves.
+- **Hints and saves** use the question-mark button to highlight a collectible on the map, and use per-world checkpoints. Continue Adventure restores the last world. World Map shows both adventures. The first run also migrates existing Jungle saves.
 
 ## Development
 
@@ -38,4 +38,4 @@ When the game says **Ready to play offline**, the app, both worlds, Noah, the mo
 
 Wrangler serves `dist` through the existing `nyet` Worker. Verify the active account with `npx wrangler whoami`, run the validation commands and check `npx wrangler deploy --dry-run` before publishing. Then verify the page and assets at [the live game](https://nyet.nagakeciks.workers.dev/).
 
-[Noah release report](docs/GAMEPLAY_STABILIZATION_REPORT.md) · [Expansion report](docs/ADVENTURE_EXPANSION_REPORT.md) · [Character animations](docs/CHARACTER_ANIMATIONS.md) · [Camera](docs/CAMERA_SYSTEM.md) · [World progression](docs/WORLD_PROGRESSION.md) · [Landscape play](docs/ORIENTATION_SYSTEM.md)
+[Adventure refinement report](docs/ADVENTURE_REFINEMENT_REPORT.md) · [Noah release report](docs/GAMEPLAY_STABILIZATION_REPORT.md) · [Expansion report](docs/ADVENTURE_EXPANSION_REPORT.md) · [Character animations](docs/CHARACTER_ANIMATIONS.md) · [Camera](docs/CAMERA_SYSTEM.md) · [World progression](docs/WORLD_PROGRESSION.md) · [Landscape play](docs/ORIENTATION_SYSTEM.md)

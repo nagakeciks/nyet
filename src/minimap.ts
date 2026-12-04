@@ -13,7 +13,7 @@ const path=(points:readonly Point[])=>points.map(({x,z})=>round(x)+','+round(z))
 const circle=(p:Point,r:number,style:string)=>'<circle class="'+style+'" cx="'+p.x+'" cy="'+p.z+'" r="'+r+'"/>';
 const rect=(p:Point,hx:number,hz:number,style:string)=>'<rect class="'+style+'" x="'+(p.x-hx)+'" y="'+(p.z-hz)+'" width="'+2*hx+'" height="'+2*hz+'"/>';
 const banana='<path d="M-2.4-1.55Q-.4 1.95 2.6-.9Q1.8 2.8-1 1.7Q-2.5.9-2.4-1.55Z"/>';
-const shell='<path d="M-2.55.8Q-2.7-1.8-1.2-1.7Q0-3.05 1.05-1.8Q2.7-1.8 2.6.8L0 2Z"/><path fill="none" d="M0 1.1L-1.12-1M0 1.1L1.2-1"/>';
+const coconut='<ellipse rx="2.2" ry="2.5" transform="rotate(25)"/><path d="M-.9-1.8Q0-2.5 1.05-1.45" fill="none" stroke="#ffdead"/><circle cx="-.45" cy="-.9" r=".28"/><circle cx=".7" cy="-.65" r=".26"/><circle cx=".03" cy="-.22" r=".23"/>';
 const bike='<path d="M-3 1.4L-1-1.5L1.8 1.4H-3M1.8 1.4L.8-2H2.1M-1.7-1.5H-.4"/><circle cx="-3" cy="1.4" r="1.22"/><circle cx="2.6" cy="1.4" r="1.22"/>';
 const friends='<path d="M-1 1.95V-2.25L2.35-1.45L-1-.5"/><circle cx="-2.15" cy="1.5" r=".65"/><circle cx=".9" cy="1.5" r=".71"/>';
 const star='<path d="M0-2.6L.8-.85L2.65-.7L1.25.55L1.7 2.45L0 1.45L-1.7 2.45L-1.25.55L-2.65-.7L-.8-.85Z"/>';
@@ -34,7 +34,7 @@ function markup(world:WorldDefinition,map:CollisionMap) {
     '<polyline class="map-path map-detour" points="'+path(zone.detour)+'"/>').join('');
   const decks=(beach?[boardwalk]:bridges).map(deck=>rect(deck,deck.halfLength,deck.halfWidth,'map-bridge')).join('');
   const marks=world.items.map(p=>'<g class="map-item" data-item="'+p.id+'" transform="'+translate(p)+'">'+
-    '<circle r="1.4"/><g>'+ (beach?shell:banana)+'</g></g>').join('');
+    '<circle r="1.4"/><g>'+ (beach?coconut:banana)+'</g></g>').join('');
   const checkpoints=world.zones.map(zone=>circle(zone.checkpoint,1.5,'map-checkpoint')).join('');
   const labels=world.zones.map(zone=>{
     const p=zone.path[Math.floor(zone.path.length/2)];
@@ -73,6 +73,13 @@ export class AdventureMap {
   private riderText:HTMLElement;
   private lastPlayer='';
   private lastRider='';
+  private hintMarker?:SVGGElement;
+
+  highlight(id?:string) {
+    this.hintMarker?.removeAttribute('data-hint');
+    this.hintMarker=id?this.active?.items.get(id):undefined;
+    this.hintMarker?.setAttribute('data-hint','');
+  }
 
   constructor(root:HTMLElement,private readonly t:Labels) {
     root.insertAdjacentHTML('beforeend',
@@ -117,6 +124,7 @@ export class AdventureMap {
         objective:art.querySelector('.map-objective')!,player:art.querySelector('.map-player')!,rider:art.querySelector('.map-rider')!};
       this.maps.set(world.id,entry);
     }
+    this.highlight();
     this.active=entry;
     this.world=world;
     this.lastPlayer=this.lastRider='';
@@ -141,17 +149,20 @@ export class AdventureMap {
   setRemaining(count:number) {
     if(!this.world) return;
     this.total.dataset.remaining=String(count);
-    this.total.textContent=this.t(this.world.id==='jungle'?'remainingBananas':'remainingShells',{count});
+    this.total.textContent=this.t(this.world.id==='jungle'?'remainingBananas':'remainingCoconuts',{count});
     this.active?.objective.classList.toggle('ready',count===0);
   }
 
   sync(items:ReadonlySet<string>) {
+    this.highlight();
     this.active?.items.forEach((g,id)=>g.toggleAttribute('data-collected',items.has(id)));
     this.setRemaining((this.world?.items.length??0)-items.size);
   }
 
   collect(id:string,remaining:number) {
-    this.active?.items.get(id)?.setAttribute('data-collected','');
+    const marker=this.active?.items.get(id);
+    if(marker===this.hintMarker) this.highlight();
+    marker?.setAttribute('data-collected','');
     this.setRemaining(remaining);
   }
 

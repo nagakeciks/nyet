@@ -67,8 +67,8 @@ export function woodwork(batch:Batch) {
 }
 
 export function signposts(parent:T.Group) {
-  const english=['Home','Banana Forest','Mushroom Trail','Waterfall Garden','Treasure'];
-  const malay=['Rumah','Hutan Pisang','Denai Cendawan','Taman Air Terjun','Harta Karun'];
+  const english=['Home','Banana Forest','Mushroom Trail','Waterfall Garden','Picnic'];
+  const malay=['Rumah','Hutan Pisang','Denai Cendawan','Taman Air Terjun','Berkelah'];
   const signsByLanguage=signs.map((s,i)=>{
     const y=ground(s);
     const group=new T.Group();

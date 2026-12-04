@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Batch, cube, disc, mesh, palmFronds, palmTrunk, sphere, stone, trunk } from './art';
-import { beachBounds, beachGround, beachHuts, beachPalms, beachRocks, beachRouteDistance, beachZones, boardwalk, shoreline, shells, tidePools } from './beach';
+import { beachBounds, beachGround, beachHuts, beachPalms, beachRocks, beachRouteDistance, beachZones, boardwalk, shoreline, coconuts, tidePools } from './beach';
 import { CameraObstacles } from './camera-obstacles';
 import { updateCollectibles } from './environment';
 import { distance, point } from './level';
@@ -8,7 +8,7 @@ import type { Point } from './level';
 import { message } from './locale';
 import type { Language } from './persistence';
 import { rng } from './scenery-data';
-import { shell } from './shell';
+import { coconut } from './coconut';
 import { rail } from './structures';
 
 function sand() {
@@ -187,8 +187,8 @@ export class BeachWorld {
       this.signs.push({object:panel,canvas,key:zone.id}); this.root.add(panel);
     }
     batch.emit(this.root);
-    for(const [i,item] of shells.entries()) {
-      const object=shell(i);
+    for(const [i,item] of coconuts.entries()) {
+      const object=coconut(i);
       object.position.set(item.x,beachGround(item)+.56,item.z);
       this.collectibles.set(item.id,object);
       this.root.add(object);
@@ -208,7 +208,7 @@ export class BeachWorld {
   }
 
   update(time:number,p:Point,collected:Set<string>,low:boolean) {
-    updateCollectibles(shells,this.collectibles,beachGround,time,p,collected,.57);
+    updateCollectibles(coconuts,this.collectibles,beachGround,time,p,collected,.57);
     const waves=low?18:42;
     this.waves.count=waves;
     for(let i=0;i<waves;i++) {

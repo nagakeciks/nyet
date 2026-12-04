@@ -63,7 +63,6 @@ export class Game {
   private orientationBlocked=false;
   private nav?:Navigation;
   private hint?:{target:Point;points:Point[]};
-  private arrow?:T.Group;
   private destinationRing?:T.Mesh;
   private time=0;
   private activeTime=0;
@@ -112,10 +111,10 @@ export class Game {
         screen:this.state,collected:[...this.adventure.ids],checkpoints:[...this.adventure.progress.visited],
         actualMonkey:!!this.character,victory:this.adventure.progress.storyComplete===true,
         orientationBlocked:this.orientationBlocked,mapOpen:this.mapOpen,noah:this.noah?.stats,story:this.cinematic?.beat??null,storyTime:this.cinematic?.elapsed??0,
-        cast:this.storyScene?.clips??[],unlocked:worldIds.filter(id=>this.save.unlocked(id)),
+        cast:this.storyScene?.clips??[],props:this.storyScene?.heldProps??[],unlocked:worldIds.filter(id=>this.save.unlocked(id)),
         fps:this.seconds?this.frames/this.seconds:0,drawCalls:this.view?.renderer.info.render.calls,triangles:this.view?.renderer.info.render.triangles,
         viewport:this.view?.viewportStats,camera:this.view?.cameraStats,movementSource:this.movementSource,facing:this.player.facing,quality:this.view?.low?'low':'standard',
-        hint:this.hint?.points.map(p=>({...p}))??[],destination:this.destination.target?{...this.destination.target}:null,
+        destinationMarker:this.destinationRing?.visible??false,hint:this.hint?.points.map(p=>({...p}))??[],destination:this.destination.target?{...this.destination.target}:null,
         clips:this.character?.clips??[],clip:this.character?.animation.clip,playbackRate:this.character?.animation.rate,
         limbPose:this.character?.limbPose,
         projectedHeight:this.character&&this.view?this.view.project(this.player.position.x,this.player.position.y,this.player.position.z).y-
@@ -147,9 +146,8 @@ export class Game {
       this.model=await loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);});
       if(this.state!=='loading') return;
       this.character=new Character(this.model);
-      this.arrow=this.makeArrow();
       this.destinationRing=this.makeDestinationRing();
-      this.view.scene.add(this.character.root,this.arrow,this.effects.mesh,this.destinationRing);
+      this.view.scene.add(this.character.root,this.effects.mesh,this.destinationRing);
       this.view.setDistance(this.settings.camera);
       this.view.setMode(this.settings.cameraMode);
       this.view.setQuality(this.settings.quality);
@@ -403,23 +401,15 @@ export class Game {
   private showHint() {
     if(!this.canMove()) return;
     const beach=this.worldId==='beach';
-    if(this.adventure.progress.storyComplete) {this.ui.toast(beach?'shellsDone':'hintDone');return;}
+    if(this.adventure.progress.storyComplete) {this.ui.toast(beach?'coconutsDone':'hintDone');return;}
     this.nav??=new Navigation(p=>this.map.valid(p));
     const targets=this.definition.items.filter(b=>!this.adventure.ids.has(b.id));
     const route=this.nav.path<Point>(this.player.position,targets.length?targets:[this.definition.destination]);
     if(!route) {this.ui.toast('hintUnavailable');return;}
     this.hint=route;
+    this.ui.adventureMap.highlight('id' in route.target?String(route.target.id):undefined);
     if(!targets.length) this.ui.toast(beach?'bayHint':'hintPicnic');
-    else this.ui.toast(beach?'shellHint':'hintZone',{zone:this.ui.t((route.target as BananaSpec).zone)});
-  }
-  private makeArrow() {
-    const shape=new T.Shape();
-    shape.moveTo(-.25,-.55);shape.lineTo(.25,-.55);shape.lineTo(.25,.05);shape.lineTo(.56,.05);
-    shape.lineTo(0,.66);shape.lineTo(-.56,.05);shape.lineTo(-.25,.05);shape.closePath();
-    const symbol=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color:0xfff0a0,side:T.DoubleSide,depthTest:false}));
-    symbol.rotation.x=-Math.PI/2;symbol.renderOrder=6;
-    const marker=new T.Group();
-    marker.add(symbol);marker.visible=false;return marker;
+    else this.ui.toast(beach?'coconutHint':'hintZone',{zone:this.ui.t((route.target as BananaSpec).zone)});
   }
   private zoneTotal(id:BananaSpec['zone']) {
     const zone=this.definition.zones.find(region=>region.id===id)!;
@@ -434,7 +424,7 @@ export class Game {
     if(this.state!=='victory') this.gameplayYaw=this.view?.yaw??0;
     this.storyScene.begin(this.player.position);
     this.cinematic=new Cinematic(this.definition.ending);
-    this.hint=undefined;this.ui.story('arrival');this.show('story');this.movementSource='cinematic';
+    this.hint=undefined;this.ui.adventureMap.highlight();this.ui.story('arrival');this.show('story');this.movementSource='cinematic';
   }
   private finishStory() {
     if(this.state!=='story'||!this.cinematic) return;
@@ -465,7 +455,7 @@ export class Game {
       if(this.hint?.target===item) this.hint=undefined;
       this.audio.cue('collect');this.effects.pickup(item,this.view?.low??false,this.map.height(item));
       if(this.adventure.zoneCount(item.zone)===this.zoneTotal(item.zone)) {
-        this.audio.cue('zone');this.ui.toast(beach?'shellZone':'zoneDone',{zone:this.ui.t(item.zone)});
+        this.audio.cue('zone');this.ui.toast(beach?'coconutZone':'zoneDone',{zone:this.ui.t(item.zone)});
         this.celebrationUntil=this.time+1.12;
       }
       if(this.adventure.remaining===0) {this.showHint();this.ui.toast(beach?'beachReady':'jungleReady',undefined,5400);}
@@ -483,7 +473,7 @@ export class Game {
     } else this.ui.teach(undefined);
     const nearby=distance(p,this.definition.destination)<2.55;
     if(nearby&&!this.endingNearby&&this.adventure.remaining>0)
-      this.ui.toast(beach?'shellsLeft':'locked',{count:this.adventure.remaining},5800);
+      this.ui.toast(beach?'coconutsLeft':'locked',{count:this.adventure.remaining},5800);
     this.endingNearby=nearby;
     this.ui.setInteraction(nearby&&this.adventure.remaining===0?
       this.adventure.progress.storyComplete?'replayStory':beach?'buildCastle':'share':undefined);
@@ -514,16 +504,6 @@ export class Game {
       if(destination) {
         this.destinationRing.position.set(destination.x,this.map.height(destination)+.085,destination.z);
         this.destinationRing.scale.setScalar(1+Math.sin(this.time*5)*.13);
-      }
-    }
-    if(this.arrow) {
-      const target=this.hint?.points[0];
-      this.arrow.visible=!!target&&this.state==='game';
-      if(target) {
-        const angle=Math.atan2(target.x-p.x,target.z-p.z);
-        const offset=Math.min(distance(p,target),2.7);
-        this.arrow.position.set(p.x+Math.sin(angle)*offset,this.map.height(p)+.57+Math.sin(this.time*5)*.1,p.z+Math.cos(angle)*offset);
-        this.arrow.rotation.y=angle;
       }
     }
     this.effects.update(running?dt:0,this.view.camera.quaternion);
