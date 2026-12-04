@@ -33,3 +33,10 @@ The broad Playwright run passed 31 cases, including all earlier-world regression
 | Rainbow Island | 34.8 | 51 | 359,413 |
 
 The exact production package was measured in WebKit at 844 × 390, Low quality, 0.68 renderer pixel ratio, and Noah visible in each warm entry scene. Each sample ran for 2.4 seconds on the Windows host. Rainbow Island rendered fewer draws and more triangles in this sample. Physical-device and sustained play performance remain unverified.
+
+## Production release
+
+- **PASS.** GitHub `main` received [`d8987ec`](https://github.com/nagakeciks/nyet/commit/d8987ec43841d41b3be363487ba3bad8749567da). Wrangler confirmed the account, accepted the dry run and deployed Worker version `66c79719-ba15-4de0-b6b6-e75c7408f15a`.
+- **PASS.** Both production domains served the new HTML, cache version and all nine checked asset URLs. The inspected assets include the Island bundle and card, the entry JavaScript, Noah runtime, both character models and the local Draco decoder. [Custom domain](https://nyet.nagakeciks.my/) · [Worker URL](https://nyet.nagakeciks.workers.dev/)
+- **PASS.** A browser already running the prior live custom-domain release installed the new 23-file cache, preserved a completed Sunny Beach save, unlocked Rainbow Island and reloaded the island with Noah offline.
+- **PASS.** On the live Worker, a full WebKit run unlocked Rainbow Island, collected all seven stripes in reverse order, restored the rainbow, replayed the story and resumed the completed campaign after reload. The live custom-domain smoke test also completed the picnic and sandcastle stories.
