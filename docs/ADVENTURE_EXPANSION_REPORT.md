@@ -16,3 +16,9 @@ In the local browser suite, the full Jungle route averaged approximately 48 fps 
 The Draco model fits Cloudflare Workers Static Assets’ 25 MiB per-file limit. The repository includes only the authorized runtime GLB. The editable Blender project and local browser captures are stored separately. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 
 See [Character animations](CHARACTER_ANIMATIONS.md), [Camera](CAMERA_SYSTEM.md), [World progression](WORLD_PROGRESSION.md), [Banana Jungle picnic](BANANA_JUNGLE_ENDING.md), [Sunny Beach](SUNNY_BEACH.md) and [Orientation](ORIENTATION_SYSTEM.md).
+
+## Production verification
+
+Runtime commit `be77bad0596ca90d7181f3c06e0bf7ac8fc1096e` was pushed to GitHub main. The existing Cloudflare Worker `nyet` deployed version `7b04e534-b482-4d8c-a833-6e1be41bb6eb` with offline cache `nyet-7e01f0c59abc9ef3` on December 4, 2026. [Live game](https://nyet.nagakeciks.workers.dev/)
+
+Live WebKit verified the authorized model checksum and decoder, all 19 cached game files, the landscape manifest, the retired voice endpoint, and migration of the 60-bananas save. All five monkeys performed the picnic animation, portrait rotation paused the story, and the resulting unlock opened Sunny Beach offline. Local screenshots, video and the production request log are under `test-results/expansion`.
