@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { open, snapshot, touch } from './driver';
 
-test('fits four adventures and the rescue HUD on nine landscape sizes and freezes the parade in portrait',async({browser,browserName,baseURL},info)=>{
+test('fits four adventures and the rescue HUD on ten landscape sizes and freezes the parade in portrait',async({browser,browserName,baseURL},info)=>{
   test.skip(browserName!=='chromium','The mobile touch checks use native DevTools input.');
-  const sizes=[[667,375],[800,360],[844,390],[926,428],[932,430],[1024,768],[1180,820],[1366,768],[1920,1080]];
+  const sizes=[[667,375],[800,360],[844,390],[926,428],[932,430],[950,518],[1024,768],[1180,820],[1366,768],[1920,1080]];
   const context=await browser.newContext({baseURL,viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1});
   const page=await context.newPage();
   try {
@@ -15,7 +15,9 @@ test('fits four adventures and the rescue HUD on nine landscape sizes and freeze
           collected:[],discoveredBabies:['triceratops-1','brachiosaurus-1'],visited:[],victory:false}}}));
     });
     await open(page);
+    await expect(page.locator('#edition')).toHaveText('Game menu available offline',{timeout:45000});
     await page.getByRole('button',{name:'Choose Adventure',exact:true}).tap();
+    await expect(page.locator('.world-grid .download-action')).toHaveCount(4);
     for(const [width,height] of sizes) {
       await page.setViewportSize({width,height});
       const fits=await page.locator('.world-card, [data-act="back"]').evaluateAll(elements=>elements.every(e=>{
@@ -23,15 +25,16 @@ test('fits four adventures and the rescue HUD on nine landscape sizes and freeze
         return b.left>=0&&b.top>=0&&b.right<=innerWidth+.5&&b.bottom<=innerHeight+.5;
       }));
       expect(fits,width+'×'+height).toBe(true);
+      const downloadsFit=await page.locator('.world-grid .download-action').evaluateAll(buttons=>buttons.every(button=>{
+        const viewport=button.closest('.world-grid')!.getBoundingClientRect();
+        const card=button.closest('.world-card')!.getBoundingClientRect();
+        const control=button.getBoundingClientRect();
+        return control.bottom<=Math.min(viewport.bottom,card.bottom)+.5;
+      }));
+      expect(downloadsFit,width+'×'+height).toBe(true);
+      if(width===800||width===950) await page.screenshot({path:info.outputPath('picker-'+width+'.png')});
     }
     await page.setViewportSize({width:667,height:375});
-    const downloadFits=await page.locator('.world-grid .download-action').evaluateAll(buttons=>buttons.every(button=>{
-      const viewport=button.closest('.world-grid')!.getBoundingClientRect();
-      const card=button.closest('.world-card')!.getBoundingClientRect();
-      const control=button.getBoundingClientRect();
-      return control.bottom<=Math.min(viewport.bottom,card.bottom)+.5;
-    }));
-    expect(downloadFits).toBe(true);
     await page.screenshot({path:info.outputPath('small-picker.png')});
     await page.locator('[data-act="select:dinosaur"]').tap();
     await expect(page.locator('#banana-number')).toHaveText('0 / 8',{timeout:45000});
