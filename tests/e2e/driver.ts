@@ -11,7 +11,7 @@ export interface Snapshot {
   position: Point & {y:number}; velocity:Point; grounded:boolean; collected:string[]; checkpoints:string[];
   actualMonkey:boolean; screen:string; victory:boolean; fps:number; drawCalls:number; triangles:number; hint:Point[];
   world:'jungle'|'beach'|'island'; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
-  castle:number; unlocked:string[]; camera:{yaw:number};
+  castle:number; available:string[]; camera:{yaw:number};
 }
 export async function snapshot(page:Page):Promise<Snapshot> {
   return page.evaluate(()=> (window as unknown as {nyetQA:()=>Snapshot}).nyetQA());
@@ -19,11 +19,20 @@ export async function snapshot(page:Page):Promise<Snapshot> {
 export async function open(page:Page) {
   await page.goto('/?qa');
   await expect(page.getByRole('heading',{name:'Monkey’s Little Adventure'})).toBeVisible({timeout:45_000});
-  expect((await snapshot(page)).actualMonkey).toBe(true);
+}
+export async function chooseWorld(page:Page,id:Snapshot['world']) {
+  await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();
+  await page.locator('[data-act="select:'+id+'"]').click();
+}
+export async function resume(page:Page) {
+  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await expect(page.locator('#hud')).toBeVisible({timeout:45000});
 }
 export async function begin(page:Page) {
-  await page.getByRole('button',{name:'Start Adventure'}).click();
+  await chooseWorld(page,'jungle');
+  await expect(page.locator('#hud')).toBeVisible({timeout:45000});
   await expect(page.locator('#banana-number')).toHaveText('0 / 60');
+  expect((await snapshot(page)).actualMonkey).toBe(true);
 }
 type Drive={ guided?:boolean; steer(dx:number,dz:number,d:number):Promise<void>; release():Promise<void> };
 export function keyboard(page:Page):Drive {

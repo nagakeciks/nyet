@@ -1,0 +1,57 @@
+#app:not([data-world-live]) { background:#254c36 url('/assets/worlds/jungle.jpg') center right / cover no-repeat; }
+#app:not([data-world-live])[data-screen=menu] #shade {
+  background:linear-gradient(90deg,#143328 0%,#173a2aee 31%,#1b3b2b65 68%,#173a2814),linear-gradient(0deg,#1731269c,transparent 36%);
+}
+.brand-icon { object-fit:cover; }
+.completion-star { color:#a26909; margin-inline-start:.22em; }
+.world-completed { color:#796020; font-weight:800; }
+.world-download { color:#486758; font-weight:750; padding-top:5px; }
+.world-download[data-offline=offline] { color:#26713f; }
+.world-download[data-offline=failed] { color:#8c4d29; }
+.download-action { min-height:44px; border-color:transparent; background:none; color:#355e46; padding-inline:0; }
+.world-details .action.primary { padding-inline:11px; }
+.victory-art { height:clamp(54px,14vh,106px); border-radius:13px; }
+[data-screen=victory] .medallion { color:#a26909; }
+#application-status { margin-top:18px; border:1px solid #ded5aa; background:#faf0d1; padding:12px; border-radius:13px; text-align:start; }
+#application-status h3 { margin:0; }
+#application-status dl { display:grid; grid-template-columns:auto 1fr; gap:5px 12px; font-size:.89rem; }
+#application-status dd { margin:0; overflow-wrap:anywhere; }
+#application-status ul { padding:0; list-style:none; font-size:.85rem; }
+#application-status li { display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:space-between; padding:3px 0; }
+#application-status .action { margin:4px 5px 0 0; }
+#update-note { position:absolute; z-index:6; left:50%; transform:translateX(-50%); bottom:max(10px,env(safe-area-inset-bottom));
+  white-space:nowrap; padding:5px 12px; font-weight:800; font-size:.82rem; border-radius:100px; color:#fdf5cc;
+  background:#214c36ed; box-shadow:0 2px #12372588; pointer-events:none; }
+#update-screen { position:absolute; z-index:25; inset:0; display:grid; place-items:center; background:#173e31ec;
+  padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+#update-screen[hidden], #update-note[hidden] { display:none; }
+.update-card { max-width:100%; display:grid; justify-items:center; text-align:center; color:#f9f3d6; font-weight:900; }
+.update-card img { border-radius:22px; }
+.update-card progress { width:min(220px,70vw); accent-color:#f5d37a; }
+@media(max-width:690px) and (orientation:landscape) {
+  .world-grid { gap:8px; }
+  .world-details { padding:8px; }
+  .world-details h3 { font-size:1rem; }
+  .world-details p { font-size:.80rem; }
+  .world-art { height:60px; }
+  .world-details .action { font-size:.80rem; }
+}
+@media(orientation:portrait) {
+  #app:not([data-world-live])[data-screen=menu] #shade { background:linear-gradient(0deg,#173a2b 10%,#173a2be8 46%,#173a2b35 87%); }
+}
+
+[data-screen=worlds] #toast.shown, [data-screen=menu] #toast.shown, [data-screen=confirm] #toast.shown {
+  display:block; z-index:6; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); pointer-events:none;
+}
+
+[data-screen=worlds] .card { width:min(945px,100%); min-width:0; }
+@media(max-height:430px) and (orientation:landscape) {
+  [data-screen=worlds] .card { display:flex; flex-direction:column; align-items:stretch; padding:11px 13px; overflow:hidden; }
+  [data-screen=worlds] .card h2 { flex:none; margin:1px 0 7px; }
+  [data-screen=worlds] .card > .action { flex:none; align-self:center; min-height:44px; }
+  .world-grid { min-height:0; overflow:auto; margin:0 0 7px; padding:2px; }
+  .world-art { height:52px; }
+  .world-details { padding:6px 8px; }
+  .world-details h3, .world-details p { margin-bottom:4px; }
+  .world-details .action { min-height:44px; }
+}

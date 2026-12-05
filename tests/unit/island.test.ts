@@ -10,7 +10,7 @@ it('connects all seven unique stripe locations and Rainbow Hill without jumping'
   const world=adventures.island,map=world.collision();
   const valid=(p:Parameters<typeof map.valid>[0])=>map.valid(p);
   const navigation=new Navigation(valid);
-  expect(world.prerequisite).toBe('beach');
+  expect(world.releaseStatus).toBe('released');
   expect(new Set(world.items.map(item=>item.id)).size).toBe(7);
   expect(world.items.map(item=>item.zone)).toEqual([...colourZones]);
   for(const target of [...world.items,...world.zones.map(zone=>zone.checkpoint),world.destination]) {
@@ -44,7 +44,7 @@ it('protects the lagoon, pools, cave columns and outer fence during jumps',()=>{
   }
 });
 
-it('opens the island from an existing v2 Beach victory and preserves separate progress on reload',()=>{
+it('allows the island alongside an unfinished v2 Beach save and preserves separate progress',()=>{
   const records=new Map<string,string>();
   const store={getItem:(key:string)=>records.get(key)??null,setItem:(key:string,value:string)=>{records.set(key,value);},
     removeItem:(key:string)=>{records.delete(key);}};
@@ -54,13 +54,13 @@ it('opens the island from an existing v2 Beach victory and preserves separate pr
   records.set(progressKey,JSON.stringify(raw));
   const reopen=()=>new SaveSystem(store,(p,id)=>adventures[id].collision().valid(p));
   const save=reopen();
-  expect(save.unlocked('island')).toBe(false);
+  expect(save.available('island')).toBe(true);
   save.enter('island');
-  expect(save.last()).toBe('beach');
+  expect(save.last()).toBe('island');
   const beach=new Adventure(save.read('beach')!,adventures.beach);
   expect(beach.win()).toBe(true);
   save.write(beach.progress,'beach');
-  expect(save.unlocked('island')).toBe(true);
+  expect(save.available('island')).toBe(true);
 
   save.enter('island');
   const island=new Adventure(newProgress('island'),adventures.island);

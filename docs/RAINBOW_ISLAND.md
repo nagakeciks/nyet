@@ -1,6 +1,6 @@
 # Rainbow Island
 
-Rainbow Island opens after the Sunny Beach sandcastle story. Find seven floating stripes in any order, then meet four friends on Rainbow Hill.
+Choose Rainbow Island directly from adventure selection. Find seven floating stripes in any order, then meet four friends on Rainbow Hill.
 
 | Zone | Stripe | Landmark |
 | --- | --- | --- |

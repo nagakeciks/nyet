@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { begin, open, snapshot, touch } from './driver';
+import { begin, open, resume, snapshot, touch } from './driver';
 import { bananas, distance, point } from '../../src/level';
 
 type PhaseSnapshot=Awaited<ReturnType<typeof snapshot>> & {
@@ -17,10 +17,10 @@ test('bundled Draco rig, running limbs, idle, and one-shot jump',async({page,bro
   test.skip(browserName!=='webkit','Use the accelerated WebKit renderer for pose sampling.');
   await page.setViewportSize({width:1366,height:768});
   await open(page);
+  await begin(page);
   const loaded=await phase(page);
   expect(loaded.clips.map(c=>c.name)).toEqual(['Running','Walking','Jump_Over_Obstacle','eating']);
   expect(loaded.clips[2].duration).toBeCloseTo(2);
-  await begin(page);
   await expect.poll(async()=> (await phase(page)).clip).toBe('Idle');
   await page.waitForTimeout(350);
   const framed=(await phase(page)).projectedHeight/768;
@@ -53,7 +53,7 @@ test('canvas picking goes around a fence, rejects a long press and yields to key
     }));
   },start);
   await open(page);
-  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await resume(page);
   await page.waitForTimeout(420);
   const target=await projection(page,goal.x,goal.z);
   expect(target.visible).toBe(true);
@@ -130,7 +130,7 @@ test('tapping the decorative pond rejects the destination',async({page,browserNa
     }));
   });
   await open(page);
-  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await resume(page);
   await page.waitForTimeout(450);
   const water=await projection(page,-49,-18.8);
   expect(water.visible).toBe(true);

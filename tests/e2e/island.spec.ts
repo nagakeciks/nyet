@@ -1,34 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { coconuts } from '../../src/beach';
 import { rainbowHill, stripes } from '../../src/island';
 import { cross, keyboard, open, snapshot, touch } from './driver';
 
-const beachSeed=coconuts.map(item=>item.id.replace('coconut-','shell-'));
-
-test('unlocks Rainbow Island after the Beach story, collects the colours in reverse order and restores the rainbow',async({page,browserName},info)=>{
+test('starts Rainbow Island as the first adventure, collects the colours in reverse order and restores the rainbow',async({page,browserName},info)=>{
   test.skip(browserName!=='webkit','The complete native keyboard campaign uses WebKit on Windows.');
-  await page.addInitScript(items=>{
-    if(localStorage.getItem('nyet.adventure.v2')) return;
-    localStorage.setItem('nyet.adventure.v2',JSON.stringify({version:2,lastWorld:'beach',completed:{jungle:true},worlds:{
-      beach:{version:1,position:{x:63,z:17},checkpoint:'sandcastle',visited:['sandcastle'],collected:items,victory:false}
-    }}));
+  await page.addInitScript(()=>{
     localStorage.setItem('nyet.settings.v1',JSON.stringify({quality:'low',cameraMode:'fixed',music:false,effects:false}));
-  },beachSeed);
+  });
   await open(page);
-  await page.getByRole('button',{name:'World Map'}).click();
+  await expect(page.getByRole('button',{name:'Continue Adventure'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Choose Adventure'}).click();
   const card=page.locator('.world-card').filter({hasText:'Rainbow Island'});
-  await expect(card).toContainText('Finish the Sunny Beach sandcastle');
-  await expect(card.locator('button')).toHaveCount(0);
-  await page.getByRole('button',{name:'Back',exact:true}).click();
-  await page.getByRole('button',{name:'Continue Adventure'}).click();
-  await expect(page.locator('#banana-number')).toHaveText('60 / 60');
-  await page.getByRole('button',{name:'Let’s build together!'}).click();
-  await page.getByRole('button',{name:'Skip Story'}).click();
-  await page.getByRole('button',{name:'World Map'}).click();
-  await expect(card.getByRole('button',{name:'Start Adventure'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Start Adventure'})).toHaveCount(3);
   await page.screenshot({path:info.outputPath('world-card.png')});
-  await page.getByRole('button',{name:'Back',exact:true}).click();
-  await page.getByRole('button',{name:'Next Adventure'}).click();
+  await card.getByRole('button',{name:'Start Adventure'}).click();
   await expect(page.locator('#banana-number')).toHaveText('0 / 7');
   await expect.poll(async()=> (await snapshot(page)).world).toBe('island');
   await expect(page.locator('#minimap .map-item:not([data-collected])')).toHaveCount(7);
@@ -80,6 +65,10 @@ test('unlocks Rainbow Island after the Beach story, collects the colours in reve
   await page.screenshot({path:info.outputPath('restoration.png')});
   await expect(page.getByRole('heading',{name:'Rainbow Island Complete!'})).toBeVisible({timeout:22000});
   await page.screenshot({path:info.outputPath('complete.png')});
+  await page.getByRole('button',{name:'Choose Another Adventure'}).click();
+  await expect(card.locator('.completion-star')).toHaveCount(1);
+  await expect(card.getByRole('button',{name:'Explore Again'})).toBeVisible();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
   await page.getByRole('button',{name:'Replay Story'}).click();
   await page.getByRole('button',{name:'Skip Story'}).click();
   await page.getByRole('button',{name:'Continue Exploring'}).click();

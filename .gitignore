@@ -15,3 +15,4 @@ playwright-report/
 !public/assets/characters/noah/Noah_Cycling_Mobile.glb
 *.gltf
 *.fbx
+public/icons/icon-master.png

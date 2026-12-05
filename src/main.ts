@@ -1,15 +1,11 @@
 import './base.css';
 import './expansion.css';
 import './minimap.css';
+import './pwa.css';
 import { Game } from './game';
+import { Pwa, restoreUpdateView } from './pwa';
 
 const game=new Game(document.querySelector<HTMLElement>('#app')!);
-void game.start();
-if(import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load',()=>{
-    void navigator.serviceWorker.register('/sw.js').then(async registration=>{
-      const ready=await navigator.serviceWorker.ready;
-      if(ready.active && registration.active) game.offlineReady();
-    }).catch(()=>{ /* the jungle still works online */ });
-  });
-}
+const pwa=new Pwa(game);
+pwa.start();
+void game.start(pwa,restoreUpdateView());

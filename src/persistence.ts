@@ -1,6 +1,6 @@
 import { distance } from './level';
 import { legacyBeachItems } from './beach';
-import { adventures, isWorld, worldIds } from './adventures';
+import { adventures, isWorld, released, worldIds } from './adventures';
 import type { WorldDefinition, WorldId } from './adventures';
 import type { Point, ZoneId } from './level';
 import { motion } from './physics';
@@ -35,6 +35,8 @@ export interface Progress {
   collected: string[];
   victory: boolean;
   storyComplete?:boolean;
+  lastPlayedAt?:number;
+  run?:string;
 }
 export const newProgress=(world:WorldId='jungle'):Progress=>({
   version:1,position:{...adventures[world].spawn},checkpoint:null,visited:[],collected:[],victory:false
@@ -45,6 +47,7 @@ interface Campaign {
   lastWorld:WorldId;
   worlds:Partial<Record<WorldId,Progress>>;
   completed:Partial<Record<WorldId,true>>;
+  runs?:Partial<Record<WorldId,string>>;
 }
 const freshCampaign=():Campaign=>({version:2,lastWorld:'jungle',worlds:{},completed:{}});
 
@@ -64,6 +67,8 @@ export class SaveSystem {
     const position=raw.position&&this.valid(raw.position,world)?raw.position:fallback;
     const full=collected.length===definition.items.length;
     return {version:1,position:{x:position.x,z:position.z},checkpoint,visited,collected,
+      ...(typeof raw.lastPlayedAt==='number'&&Number.isFinite(raw.lastPlayedAt)?{lastPlayedAt:raw.lastPlayedAt}:{}),
+      ...(typeof raw.run==='string'?{run:raw.run}:{}),
       victory:raw.victory===true&&full,...(raw.storyComplete===true&&full?{storyComplete:true}:{})};
   }
 
@@ -78,7 +83,12 @@ export class SaveSystem {
           if(progress) data.worlds[world]=progress;
           if(progress?.storyComplete||raw.completed?.[world]===true) data.completed[world]=true;
         }
-        if(isWorld(raw.lastWorld)&&this.accessible(data,raw.lastWorld)) data.lastWorld=raw.lastWorld;
+        data.runs=Object.fromEntries(worldIds.flatMap(id=>typeof raw.runs?.[id]==='string'?[[id,raw.runs[id]]]:[]));
+        if(isWorld(raw.lastWorld)&&released(raw.lastWorld)) data.lastWorld=raw.lastWorld;
+        if(!data.worlds[data.lastWorld]) {
+          data.lastWorld=worldIds.filter(id=>released(id)&&data.worlds[id]).sort((a,b)=>
+            (data.worlds[b]?.lastPlayedAt??0)-(data.worlds[a]?.lastPlayedAt??0))[0]??'jungle';
+        }
         if(original&&Array.isArray(raw.worlds?.beach?.collected)&&raw.worlds.beach.collected.some(id=>legacyBeachItems.has(id))) {
           this.migrateBeach(original,data);
         }
@@ -104,39 +114,52 @@ export class SaveSystem {
     } catch { /* read through the migration when a backup cannot be stored */ }
   }
 
-  private flush(data:Campaign) {
-    try { this.store?.setItem(progressKey,JSON.stringify(data)); } catch { /* browser storage unavailable */ }
+  private put(key:string,value:unknown) {
+    const encoded=JSON.stringify(value);
+    try {
+      if(!this.store) return false;
+      this.store.setItem(key,encoded);
+      return this.store.getItem(key)===encoded;
+    } catch { return false; }
   }
+
+  private flush(data:Campaign) { return this.put(progressKey,data); }
 
   read(world:WorldId='jungle') { return this.campaign().worlds[world]??null; }
   last() { return this.campaign().lastWorld; }
   completed(world:WorldId) { return this.campaign().completed[world]===true; }
-
-  private accessible(data:Campaign,world:WorldId) {
-    const prerequisite=adventures[world].prerequisite;
-    return !prerequisite||data.completed[prerequisite]===true;
-  }
-
-  unlocked(world:WorldId) { return this.accessible(this.campaign(),world); }
+  available(world:WorldId) { return released(world); }
 
   enter(world:WorldId) {
     const data=this.campaign();
-    if(!this.accessible(data,world)) return;
-    data.lastWorld=world;
-    this.flush(data);
+    const progress=data.worlds[world]??{...newProgress(world),run:data.runs?.[world]};
+    if(released(world)) {
+      data.lastWorld=world;
+      progress.lastPlayedAt=Date.now();
+      data.worlds[world]=progress;
+      this.flush(data);
+    }
+    return progress;
   }
 
   write(progress:Progress,world:WorldId='jungle') {
     const data=this.campaign();
-    data.worlds[world]=progress;
-    if(progress.storyComplete&&progress.collected.length===adventures[world].items.length) data.completed[world]=true;
-    this.flush(data);
+    if(progress.run!==data.runs?.[world]) return false;
+    const saved=data.worlds[world];
+    const collected=[...new Set([...(saved?.collected??[]),...progress.collected])];
+    const visited=[...new Set([...(saved?.visited??[]),...progress.visited])];
+    const storyComplete=progress.storyComplete||saved?.storyComplete;
+    data.worlds[world]={...progress,collected,visited,storyComplete,victory:progress.victory||saved?.victory===true,
+      lastPlayedAt:Math.max(progress.lastPlayedAt??0,saved?.lastPlayedAt??0)};
+    if(storyComplete&&collected.length===adventures[world].items.length) data.completed[world]=true;
+    return this.flush(data);
   }
 
   clear(world:WorldId='jungle') {
     const data=this.campaign();
     delete data.worlds[world];
-    this.flush(data);
+    data.runs={...data.runs,[world]:globalThis.crypto.randomUUID()};
+    return this.flush(data);
   }
   settings(): Settings {
     try {
@@ -156,7 +179,7 @@ export class SaveSystem {
     } catch { return {...defaults}; }
   }
   writeSettings(settings: Settings) {
-    try { this.store?.setItem(settingsKey,JSON.stringify(settings)); } catch { /* browsing without storage */ }
+    return this.put(settingsKey,settings);
   }
 }
 

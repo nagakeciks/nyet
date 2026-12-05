@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { open, snapshot } from './driver';
+import { open, resume, snapshot } from './driver';
 import { bounds, bridges, distance, point, pond } from '../../src/level';
 import { makeCollision } from '../../src/scenery-data';
 
@@ -21,7 +21,7 @@ for(const barrier of barriers) {
       }));
     },barrier.start);
     await open(page);
-    await page.getByRole('button',{name:'Continue Adventure'}).click();
+    await resume(page);
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     const {camera}=await snapshot(page);
     // Use the nearest keyboard direction to the physical barrier in the current camera view.

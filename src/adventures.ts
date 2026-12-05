@@ -16,16 +16,17 @@ export interface WorldDefinition {
   items:BananaSpec[];
   spawn:Point;
   destination:Point;
-  prerequisite?:WorldId;
+  releaseStatus:'released'|'coming-soon';
   ending:StoryKind;
   collision:()=>CollisionMap;
 }
 export const adventures:Record<WorldId,WorldDefinition>={
-  jungle:{id:'jungle',title:'jungle',collectible:'banana',zones,items:bananas,spawn,destination:picnic,ending:'picnic',collision:makeCollision},
+  jungle:{id:'jungle',title:'jungle',collectible:'banana',zones,items:bananas,spawn,destination:picnic,releaseStatus:'released',ending:'picnic',collision:makeCollision},
   beach:{id:'beach',title:'beach',collectible:'coconut',zones:beachZones,items:coconuts,spawn:beachSpawn,destination:beachEnding,
-    prerequisite:'jungle',ending:'sandcastle',collision:makeBeachCollision},
+    releaseStatus:'released',ending:'sandcastle',collision:makeBeachCollision},
   island:{id:'island',title:'island',collectible:'stripe',zones:islandZones,items:islandStripeItems,spawn:islandSpawn,
-    destination:rainbowHill,prerequisite:'beach',ending:'rainbow',collision:makeIslandCollision}
+    destination:rainbowHill,releaseStatus:'released',ending:'rainbow',collision:makeIslandCollision}
 };
 export const isWorld=(value:unknown):value is WorldId=>typeof value==='string'&&worldIds.some(id=>id===value);
+export const released=(world:WorldId)=>adventures[world].releaseStatus==='released';
 export const adventureZone=(definition:WorldDefinition,position:Point)=>definition.id==='island'?islandZoneAt(position):zoneAt(position,definition.zones);

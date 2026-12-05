@@ -1,9 +1,16 @@
 /*
   Permissions-Policy: microphone=(), on-device-speech-recognition=()
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest
+  Content-Type: application/manifest+json
   Cache-Control: no-cache
+/version.json
+  Cache-Control: no-store
 /assets/models/monkey-draco.glb
   Content-Type: model/gltf-binary
   Cache-Control: public, max-age=0, must-revalidate

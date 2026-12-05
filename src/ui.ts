@@ -1,20 +1,21 @@
 import type { ZoneId } from './level';
 import { AdventureMap } from './minimap';
-import { adventures, worldIds } from './adventures';
+import { adventures } from './adventures';
 import type { WorldId } from './adventures';
 import { stripes } from './island';
 import type { Beat } from './cinematic';
 import { adventureText, message } from './locale';
 import type { TextKey } from './locale';
 import type { Settings } from './persistence';
+import type { AppStatus, DownloadState, UpdateState } from './pwa';
 
-export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'worlds'|'story'|'error';
+export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'worlds'|'story'|'error'|'install';
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const svg=(body:string)=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
 const direction=(degrees:number)=>svg('<path transform="rotate('+degrees+' 12 12)" d="M6 14l6-6 6 6"/>');
 const icon=(value:string)=>'<span class="symbol" aria-hidden="true">'+value+'</span>';
 
-interface WorldCard { id:WorldId; collected:number; completed:boolean; unlocked:boolean }
+interface WorldCard { id:WorldId; collected:number; completed:boolean; available:boolean; saved:boolean }
 const storyText:Record<Exclude<Beat,'complete'>,TextKey>={arrival:'storyArrival',welcome:'storyWelcome',sharing:'storySharing',
   seating:'storySeating',eating:'storyEating',preparing:'storyPrepare',building:'storyBuilding',growing:'storyGrowth',gathering:'storyGather',restoring:'storyRestore',brightening:'storyBright',celebrating:'storyCelebrate'};
 
@@ -33,7 +34,7 @@ export class UI {
   private zone:ZoneId='home';
   private totals={all:0,zone:0,max:10};
   private tutorial?:TextKey;
-  private offline=false;
+  private application?:AppStatus;
   private world:WorldId='jungle';
   private cards:WorldCard[]=[];
   private stripeIds:ReadonlySet<string>=new Set();
@@ -48,7 +49,7 @@ export class UI {
       <canvas id="world" aria-label="Banana Jungle"></canvas>
       <div id="shade" aria-hidden="true"></div>
       <header class="masthead" id="masthead">
-        <div class="wordmark"><span class="brand-icon" aria-hidden="true">🍌</span> NYET</div>
+        <div class="wordmark"><img class="brand-icon" src="/icons/favicon-32.png" alt="" width="45" height="45"> NYET</div>
         <button class="icon-button" data-act="sound" id="menu-sound"></button>
       </header>
       <section id="panel"></section>
@@ -89,6 +90,8 @@ export class UI {
           <h2 id="rotate-title"></h2><p id="rotate-alt"></p>
         </div>
       </section>
+      <span id="update-note" role="status" hidden></span>
+      <section id="update-screen" aria-live="polite" hidden><div class="update-card"><img src="/icons/icon-192.png" alt="" width="86" height="86"><p id="update-copy"></p><progress></progress></div></section>
       <div id="confetti" aria-hidden="true"></div>`;
     this.adventureMap=new AdventureMap(root,(key,values)=>this.t(key,values));
     this.canvas=el<HTMLCanvasElement>('world');
@@ -152,6 +155,7 @@ export class UI {
     const mapOpen=this.root.dataset.mapOpen==='true';
     for(const id of ['panel','world','hud','controls','story-controls','story-interact','minimap']) el(id).inert=portrait||mapOpen;
     this.adventureMap.dialog.inert=portrait;
+    if(this.application?.update==='applying') for(const id of ['panel','world','hud','controls','story-controls','story-interact','minimap']) el(id).inert=true;
   }
 
   t(key:TextKey,values?:Record<string,string|number>) { return message(this.current().language,key,values); }
@@ -169,7 +173,39 @@ export class UI {
     el('load-copy').textContent=this.t(value>.85?'loadingTextures':'loading');
   }
   failure(key:TextKey) { this.error=key; this.show('error'); }
-  setOffline() { this.offline=true; if(this.screen==='menu') this.render(); }
+  appStatus(status:AppStatus) {
+    const previous=this.application;
+    this.application=status;
+    if(this.screen==='worlds'&&(previous?.online!==status.online||previous?.shell!==status.shell||
+      JSON.stringify(previous?.worlds)!==JSON.stringify(status.worlds))||
+      this.screen==='menu'&&previous?.install!==status.install) {
+      const focused=document.activeElement?.getAttribute('data-act');
+      this.render();
+      if(focused) this.root.querySelector<HTMLElement>('[data-act="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+    } else this.applicationLabels();
+  }
+
+  private applicationLabels() {
+    const pwa=this.application;
+    const status=pwa?.update??'idle';
+    const indicator=el('update-note');
+    indicator.hidden=status!=='waiting';
+    indicator.textContent=this.t('updateWaiting');
+    el('update-screen').hidden=status!=='applying';
+    el('update-copy').textContent=this.t('updateApplying');
+    el('edition').firstElementChild!.textContent=this.t(pwa?.shell?'shellReady':adventureText[this.world].foot);
+    const details=this.root.querySelector<HTMLElement>('#application-status');
+    if(details&&pwa) {
+      const markup=this.applicationContent(pwa);
+      if(details.dataset.content!==markup) {
+        const focused=details.contains(document.activeElement)?document.activeElement?.getAttribute('data-act'):null;
+        details.dataset.content=markup;
+        details.innerHTML=markup;
+        if(focused) details.querySelector<HTMLElement>('[data-act="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+      }
+    }
+    this.updateInert();
+  }
   location(zone:ZoneId,all:number,count:number,max:number) {
     if(zone===this.zone && all===this.totals.all && count===this.totals.zone && max===this.totals.max) return;
     this.zone=zone; this.totals={all,zone:count,max};
@@ -252,6 +288,7 @@ export class UI {
     }
     if(this.tutorial) el('tutorial').textContent=this.t(this.tutorial);
     if(this.notice) el('toast').textContent=this.t(this.notice.key,this.notice.args);
+    this.applicationLabels();
   }
 
   private button(action:string,label:TextKey,style='',mark='') {
@@ -266,6 +303,26 @@ export class UI {
     return '<label class="setting toggle"><span>'+this.t(label)+'</span><input type="checkbox" data-setting="'+key+'"'+
       (this.current()[key]?' checked':'')+'></label>';
   }
+  private installButton(style='outline') {
+    const mode=this.application?.install;
+    return mode==='native'||mode==='guide'?this.button('install','installGame',style,'↓'):'';
+  }
+  private downloadLabel(state:DownloadState) {
+    const text:Record<DownloadState,TextKey>={online:'onlineWorld',offline:'offlineReady',downloading:'downloadBusy',failed:'downloadFailed'};
+    return this.t(text[state]);
+  }
+  private applicationContent(pwa:AppStatus) {
+    const labels:Record<UpdateState,TextKey>={idle:'updateAuto',checking:'updateChecking',current:'updateCurrent',
+      waiting:'updateWaiting',applying:'updateApplying',failed:'updateFailed'};
+    const version=/^[0-9a-z.-]+$/i.test(pwa.version)?pwa.version:'dev';
+    const build=/^[0-9a-z.-]+$/i.test(pwa.build)?pwa.build:'development';
+    return '<h3>'+this.t('app')+'</h3><dl><dt>'+this.t('appVersion')+'</dt><dd>'+version+' · '+build+'</dd><dt>'+
+      this.t('connection')+'</dt><dd>'+this.t(pwa.online?'online':'networkOffline')+' · '+this.t(pwa.install==='installed'?'installed':'inBrowser')+
+      '</dd><dt>'+this.t('updateStatus')+'</dt><dd>'+this.t(labels[pwa.update])+'</dd></dl><ul>'+
+      this.cards.filter(card=>card.available).map(card=>'<li>'+this.t(card.id)+' <span>'+
+        this.downloadLabel(pwa.worlds[card.id]??'online')+'</span></li>').join('')+'</ul>'+
+      (pwa.shell?this.button('checkUpdate','checkUpdate','secondary'):'')+this.installButton('secondary');
+  }
   private settings() {
     return '<div class="settings-grid">'+
       this.toggle('music','music')+this.toggle('effects','effects')+
@@ -279,7 +336,7 @@ export class UI {
       this.options('camera','camera',[['close','close'],['normal','normal'],['wide','wide']])+
       this.options('quality','quality',[['auto','auto'],['low','low'],['medium','medium'],['high','high']])+
       this.options('language','language',[['en','English'],['ms','Bahasa Melayu']],false)+'</div>'+
-      '<div class="modal-actions">'+(document.fullscreenEnabled?this.button('fullscreen','fullscreen','secondary'):'')+this.button('back','back','primary')+'</div>';
+      '<section id="application-status"></section><div class="modal-actions">'+(document.fullscreenEnabled?this.button('fullscreen','fullscreen','secondary'):'')+this.button('back','back','primary')+'</div>';
   }
   private modal(title:TextKey,body:string,badge:string) {
     return '<article class="card" role="dialog" aria-labelledby="dialog-heading"><div class="medallion" aria-hidden="true">'+badge+
@@ -289,40 +346,45 @@ export class UI {
     this.root.dataset.screen=this.screen;
     this.applySettings();
     const panel=el('panel'),copy=adventureText[this.world];
-    el('edition').firstElementChild!.textContent=this.offline?this.t('offline'):this.t(copy.foot);
     const button=this.button.bind(this);
     switch(this.screen) {
-      case 'menu': panel.innerHTML='<article class="cover"><div class="world-label"><span aria-hidden="true">✦</span> '+this.t(this.world)+
-        '</div><h1><span>'+this.t('titleA')+'</span><em>'+this.t('titleB')+'</em></h1><p>'+this.t(copy.intro)+
-        '</p><div class="cover-actions">'+(this.saved?button('continue','continue','primary','▶')+button('new','new','outline','↻'):button('new','start','primary','▶'))+
-        '<div class="cover-links">'+button('worlds','worldMap','outline')+button('how','how','outline','?')+button('settings','settings','outline','⚙')+'</div></div></article>'; break;
+      case 'menu': panel.innerHTML='<article class="cover"><h1><span>'+this.t('titleA')+'</span><em>'+this.t('titleB')+'</em></h1><p>'+this.t('menuIntro')+
+        '</p><div class="cover-actions">'+button('worlds','choose','primary','▶')+(this.saved?button('continue','continue','outline','↪'):'')+
+        '<div class="cover-links">'+this.installButton()+button('how','how','outline','?')+
+        button('settings','settings','outline','⚙')+'</div></div></article>'; break;
       case 'loading': panel.innerHTML='<article class="card loading"><div class="medallion" aria-hidden="true">🍌</div><h1>NYET</h1>'+
         '<p id="load-copy">'+this.t('loading')+'</p><progress id="load-progress" max="1" value="'+this.progress+'"></progress></article>'; break;
       case 'error': panel.innerHTML=this.modal('retry','<p>'+this.t(this.error)+'</p>'+button('retry','retry','primary'),'🍌'); break;
       case 'pause': panel.innerHTML=this.modal('paused','<div class="stack">'+button('resume','resume','primary','▶')+
-        button('worlds','worldMap','secondary')+button('settings','settings','secondary','⚙')+button('restart','restart','secondary','↻')+button('menu','menu','secondary')+'</div>','🌿'); break;
+        button('worlds','choose','secondary')+button('settings','settings','secondary','⚙')+button('restart','restart','secondary','↻')+button('menu','menu','secondary')+'</div>','🌿'); break;
       case 'settings': panel.innerHTML=this.modal('settings',this.settings(),'⚙'); break;
       case 'how': panel.innerHTML=this.modal('how','<ul class="instructions">'+(['tutorialMove',copy.collect,'tutorialJump',copy.path,copy.finish] as const).map(key=>
-        '<li>'+this.t(key)+'</li>').join('')+'</ul><details><summary>'+this.t('install')+'</summary><p>'+this.t('installHelp')+
-        '</p></details>'+button('back','back','primary'),'🍌'); break;
-      case 'confirm': panel.innerHTML=this.modal('confirm','<p>'+this.t('confirmBody')+'</p><div class="modal-actions">'+
+        '<li>'+this.t(key)+'</li>').join('')+'</ul>'+button('back','back','primary'),'🍌'); break;
+      case 'install': panel.innerHTML=this.modal('installGame','<p>'+this.t('installIos')+'</p>'+button('back','back','primary'),'↓'); break;
+      case 'confirm': panel.innerHTML=this.modal('resetThis','<p>'+this.t('confirmBody')+'</p><div class="modal-actions">'+
         button('back','cancel','secondary')+button('confirm','yes','primary')+'</div>','↻'); break;
       case 'worlds': {
-        const cards=this.cards.map(card=>
-          '<article class="world-card"><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
-          this.t(card.id)+'</h3><p>'+adventureText[card.id].character+' '+card.collected+' / '+adventures[card.id].items.length+
-          (card.completed?' · '+this.t('worldDone'):'')+'</p>'+
-          (card.unlocked?button('select:'+card.id,card.collected?'continue':'start','primary'):
-            '<p class="world-lock">'+this.t(adventureText[card.id].locked)+'</p>')+'</div></article>').join('');
-        panel.innerHTML=this.modal('worldMap','<div class="world-grid">'+cards+'</div>'+button('back','back','secondary'),'✦');
+        const cards=this.cards.map(card=>{
+          const state=this.application?.worlds[card.id]??'online';
+          const copy=adventureText[card.id];
+          return '<article class="world-card"><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
+            this.t(card.id)+(card.completed?' <span class="completion-star" aria-hidden="true" title="'+this.t('worldDone')+'">★</span>':'')+
+            '</h3><p>'+copy.character+' '+card.collected+' / '+adventures[card.id].items.length+' · '+
+            this.t(card.id==='island'?'islandType':copy.items)+'</p>'+
+            (card.completed?'<p class="world-completed">'+this.t('worldDone')+'</p>':'')+
+            (card.available?button('select:'+card.id,card.completed?'exploreAgain':card.saved?'continue':'start','primary')+
+              (this.application?.shell?'<p class="world-download" data-offline="'+state+'">'+this.downloadLabel(state)+'</p>'+
+                (this.application.online&&(state==='online'||state==='failed')?
+                  button('download:'+card.id,state==='failed'?'downloadRetry':'downloadWorld','download-action','↓'):''):''):
+              '<p>'+this.t('comingSoon')+'</p>')+'</div></article>';
+        }).join('');
+        panel.innerHTML=this.modal('choose','<div class="world-grid">'+cards+'</div>'+button('back','back','secondary'),'✦');
         break;
       }
       case 'victory': panel.innerHTML=this.modal(copy.complete,
-        '<p>'+this.t(copy.value)+'</p><p>'+
-        this.t(copy.achievement)+'</p><div class="stack">'+
-        (worldIds.some(id=>adventures[id].prerequisite===this.world)?button('next','nextAdventure','primary','▶'):'')+
-        button('worlds','worldMap','secondary')+button('explore','explore','secondary')+
-        button('replay','replayStory','secondary','↻')+'</div>',copy.character); break;
+        '<div class="victory-art world-art '+this.world+'" aria-hidden="true"></div><p>'+this.t(copy.value)+'</p><p>'+
+        this.t(copy.achievement)+'</p><div class="stack">'+button('worlds','another','primary','✦')+
+        button('explore','explore','secondary')+button('replay','replayStory','secondary','↻')+'</div>','★'); break;
       case 'story': panel.replaceChildren(); break;
       case 'game': panel.replaceChildren(); break;
     }

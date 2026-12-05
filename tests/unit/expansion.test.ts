@@ -43,7 +43,7 @@ describe('world registry and physical beaches',()=>{
 });
 
 describe('campaign migration and endings',()=>{
-  it('retains legacy completion without unlocking until the picnic, then stores separate worlds',()=>{
+  it('retains the original collection and allows the Beach before the picnic',()=>{
     const records=new Map<string,string>();
     const full=adventures.jungle.items.map(item=>item.id);
     records.set(saveKey,JSON.stringify({...newProgress(),collected:full,checkpoint:'garden',visited:['home','garden'],victory:true}));
@@ -52,13 +52,13 @@ describe('campaign migration and endings',()=>{
     const save=new SaveSystem(port,p=>Number.isFinite(p.x));
     expect(save.read()?.victory).toBe(true);
     expect(save.read()?.collected).toEqual(full);
-    expect(save.unlocked('beach')).toBe(false);
+    expect(save.available('beach')).toBe(true);
     expect(JSON.parse(records.get(progressKey)!).version).toBe(2);
     const adventure=new Adventure(save.read()!);
     expect(adventure.win()).toBe(true);
     expect(adventure.win()).toBe(false);
     save.write(adventure.progress);
-    expect(save.unlocked('beach')).toBe(true);
+    expect(save.available('beach')).toBe(true);
     const beach=new Adventure(newProgress('beach'),adventures.beach);
     expect(beach.collect('home-1')).toBe(false);
     expect(beach.collect(adventures.beach.items[0].id)).toBe(true);
@@ -69,7 +69,7 @@ describe('campaign migration and endings',()=>{
     expect(save.read('jungle')?.collected).toHaveLength(60);
     save.clear('jungle');
     expect(save.read('jungle')).toBeNull();
-    expect(save.unlocked('beach')).toBe(true);
+    expect(save.available('beach')).toBe(true);
   });
   it('uses elapsed gameplay time, crosses scene boundaries deterministically and skips safely',()=>{
     const cinematic=new Cinematic('picnic');

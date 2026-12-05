@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { adventures, adventureZone, isWorld, worldIds } from './adventures';
+import { adventures, adventureZone, isWorld, released, worldIds } from './adventures';
 import type { WorldId } from './adventures';
 import { Audio } from './audio';
 import { Character, loadMonkey } from './character';
@@ -26,7 +26,8 @@ import { StoryScene } from './story-scene';
 import { UI } from './ui';
 import type { Screen } from './ui';
 import { View } from './view';
-import { World } from './world';
+import { retainUpdateView } from './pwa';
+import type { AppStatus, Pwa, UpdateRestore } from './pwa';
 
 function storage() { try {return window.localStorage;} catch {return null;} }
 export class Game {
@@ -77,9 +78,13 @@ export class Game {
   private loop=0;
   private cameraTravel=false;
   private movementSource:MovementSource='none';
+  private pwa?:Pwa;
+  private updateHeld=false;
+  private settingsDirty=false;
+  private installReturn:Screen='menu';
   private soundRestore={music:true,effects:true};
 
-  constructor(root:HTMLElement) {
+  constructor(private root:HTMLElement) {
     this.ui=new UI(root,()=>this.settings,a=>this.command(a),(key,value)=>this.change(key,value));
     this.audio=new Audio(()=>this.settings,()=>!this.orientationBlocked&&!this.mapOpen&&['menu','game','story','victory'].includes(this.state));
     this.input=new Input(this.ui.joystick,this.ui.knob,this.ui.controlRoot,()=>this.canMove(),a=>this.command(a));
@@ -113,7 +118,7 @@ export class Game {
         screen:this.state,collected:[...this.adventure.ids],checkpoints:[...this.adventure.progress.visited],
         actualMonkey:!!this.character,victory:this.adventure.progress.storyComplete===true,
         orientationBlocked:this.orientationBlocked,mapOpen:this.mapOpen,noah:this.noah?.stats,story:this.cinematic?.beat??null,storyTime:this.cinematic?.elapsed??0,
-        cast:this.storyScene?.clips??[],props:this.storyScene?.heldProps??[],unlocked:worldIds.filter(id=>this.save.unlocked(id)),
+        cast:this.storyScene?.clips??[],props:this.storyScene?.heldProps??[],available:worldIds.filter(released),updateHeld:this.updateHeld,
         fps:this.seconds?this.frames/this.seconds:0,drawCalls:this.view?.renderer.info.render.calls,triangles:this.view?.renderer.info.render.triangles,
         viewport:this.view?.viewportStats,camera:this.view?.cameraStats,movementSource:this.movementSource,facing:this.player.facing,quality:this.view?.low?'low':'standard',
         destinationMarker:this.destinationRing?.visible??false,hint:this.hint?.points.map(p=>({...p}))??[],destination:this.destination.target?{...this.destination.target}:null,
@@ -125,7 +130,7 @@ export class Game {
     });
   }
 
-  private canMove() { return this.state==='game'&&!this.orientationBlocked&&!this.mapOpen; }
+  private canMove() { return this.state==='game'&&!this.orientationBlocked&&!this.mapOpen&&!this.updateHeld; }
   private syncOrientation() {
     const active=['game','pause','story','victory'].includes(this.state);
     const pausePanel=(this.state==='settings'||this.state==='how')&&this.panelReturn==='pause';
@@ -140,36 +145,73 @@ export class Game {
     else if(!document.hidden&&!this.mapOpen) this.audio.resume();
   }
 
-  async start() {
-    this.show('loading');
-    try { this.view??=new View(this.ui.canvas); }
-    catch { this.fail('webglError');return; }
-    try {
-      this.model=await loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);});
-      if(this.state!=='loading') return;
-      this.character=new Character(this.model);
-      this.destinationRing=this.makeDestinationRing();
-      this.view.scene.add(this.character.root,this.effects.mesh,this.destinationRing);
-      this.view.setDistance(this.settings.camera);
-      this.view.setMode(this.settings.cameraMode);
-      this.view.setQuality(this.settings.quality);
-      this.ui.loading(.91);
-      await this.openWorld('jungle',false);
-      this.loop=requestAnimationFrame(this.frame);
-    } catch(error) {
-      console.warn('NYET could not start the adventure',error);
-      this.fail('loadError');
+  async start(pwa:Pwa,restore?:UpdateRestore) {
+    this.pwa=pwa;
+    this.refreshWorlds();
+    this.show('menu');
+    this.loop=requestAnimationFrame(this.frame);
+    if(!restore||restore.screen==='menu') return;
+    if(restore.fromAdventure) {
+      if(!await this.openWorld(restore.world)) return;
+      this.show(restore.screen==='victory'&&this.adventure.progress.storyComplete?'victory':'pause');
+    }
+    if(restore.screen==='worlds') {
+      this.mapReturn=this.state;
+      this.show('worlds');
     }
   }
 
-  private async openWorld(id:WorldId,play:boolean) {
-    if(!this.model||!this.character||!this.view||this.settingWorld||!this.save.unlocked(id)) return;
+  appStatus(status:AppStatus) { this.ui.appStatus(status); }
+  atUpdatePoint() {
+    return !this.updateHeld&&!this.settingWorld&&!this.mapOpen&&!this.orientationBlocked&&
+      ['menu','worlds','pause','victory'].includes(this.state);
+  }
+  async prepareForUpdate(build:string) {
+    if(!this.atUpdatePoint()) return false;
+    this.updateHeld=true;
+    this.input.reset();this.resetWorldPointer();this.cancelAutomation(true);
+    this.audio.suspend();
+    const screen=this.state as UpdateRestore['screen'];
+    const fromAdventure=screen==='pause'||screen==='victory'||screen==='worlds'&&this.mapReturn!=='menu';
+    const save=()=>this.updateHeld&&(!fromAdventure||this.persist(true))&&
+      this.save.writeSettings(this.settingsDirty?this.settings:this.save.settings())&&
+      retainUpdateView({screen,world:this.worldId,fromAdventure},build);
+    return navigator.locks?await navigator.locks.request('nyet-save',save):save();
+  }
+  releaseUpdate() {
+    if(!this.updateHeld) return;
+    this.updateHeld=false;
+    if(!this.orientationBlocked&&!this.mapOpen&&!document.hidden) this.audio.resume();
+  }
+
+  private async openWorld(id:WorldId) {
+    if(this.settingWorld||!released(id)||this.updateHeld) return false;
+    const previous=this.state;
     this.settingWorld=true;
     try {
+      this.show('loading');
+      if(this.pwa&&!await this.pwa.prepare(id)) {
+        this.show(previous);
+        this.ui.toast('offlineMissing',undefined,5700);
+        return false;
+      }
+      if(!this.view) {
+        try { this.view=new View(this.ui.canvas); }
+        catch { this.fail('webglError');return false; }
+      }
+      if(!this.model||!this.character) {
+        this.model=await loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);});
+        this.character=new Character(this.model);
+        this.destinationRing=this.makeDestinationRing();
+        this.view.scene.add(this.character.root,this.effects.mesh,this.destinationRing);
+        this.view.setDistance(this.settings.camera);
+        this.view.setMode(this.settings.cameraMode);
+        this.view.setQuality(this.settings.quality);
+      }
+      this.ui.loading(.92);
       if(!this.world||this.worldId!==id) {
-        this.show('loading');this.ui.loading(.92);
         const EnvironmentClass=id==='island'?(await import('./island-world')).IslandWorld:
-          id==='beach'?(await import('./beach-world')).BeachWorld:World;
+          id==='beach'?(await import('./beach-world')).BeachWorld:(await import('./world')).World;
         const next=new EnvironmentClass();
         this.storyScene?.dispose();
         this.noah?.dispose();
@@ -187,22 +229,16 @@ export class Game {
         this.view.setLandscape(id,this.map.height);
       }
       this.world.language(this.settings.language);
+      this.root.setAttribute('data-world-live','');
+      this.launch(this.save.enter(id));
       this.refreshWorlds();
-      if(play) {
-        this.save.enter(id);
-        this.launch(this.save.read(id)??newProgress(id));
-      } else {
-        this.adventure=new Adventure(newProgress(id),this.definition);
-        this.player.setPosition(this.definition.spawn);
-        this.view.snap();
-        this.updateLocation();
-        this.ui.loading(1);
-        this.show('menu');
-      }
+      return true;
     } catch(error) {
       console.warn('NYET could not load the world',error);
-      this.fail('loadError');
-    } finally { this.settingWorld=false; }
+      this.show(previous);
+      this.ui.toast(navigator.onLine?'loadError':'offlineMissing',undefined,5700);
+      return false;
+    } finally { this.settingWorld=false;this.pwa?.safePoint(); }
   }
 
   private setupNoah() {
@@ -219,7 +255,7 @@ export class Game {
 
   private refreshWorlds() {
     this.ui.setWorld(this.worldId,worldIds.map(id=>({
-      id,collected:this.save.read(id)?.collected.length??0,completed:this.save.completed(id),unlocked:this.save.unlocked(id)
+      id,collected:this.save.read(id)?.collected.length??0,completed:this.save.completed(id),available:released(id),saved:!!this.save.read(id)
     })));
   }
   private fail(key:'loadError'|'webglError'|'contextError') {
@@ -235,12 +271,14 @@ export class Game {
     this.view?.manualControl(false);
     this.ui.show(screen,!!this.save.read(screen==='menu'?this.save.last():this.worldId));
     this.syncOrientation();
+    this.pwa?.safePoint();
   }
-  private persist() {
-    if(!['game','pause','story','victory'].includes(this.state)&&this.panelReturn!=='pause'&&this.screenBeforeConfirm!=='pause') return;
-    if(!this.adventure.progress.checkpoint&&this.adventure.ids.size===0) return;
+  private persist(force=false) {
+    if(!this.world) return true;
+    if(!force&&!['game','pause','story','victory'].includes(this.state)&&this.panelReturn!=='pause'&&
+      this.screenBeforeConfirm!=='pause'&&!(this.state==='worlds'&&this.mapReturn!=='menu')) return true;
     this.adventure.progress.position={...this.player.safe};
-    this.save.write(this.adventure.progress,this.worldId);
+    return this.save.write(this.adventure.progress,this.worldId);
   }
   private launch(progress:Progress) {
     this.cinematic=undefined;this.storyScene?.restore();
@@ -282,17 +320,31 @@ export class Game {
   }
 
   private command(action:string) {
-    if(action==='retry') {location.reload();return;}
+    if(this.updateHeld||this.settingWorld) return;
+    if(action==='retry') {this.show('menu');return;}
     if(this.orientationBlocked&&action!=='sound') return;
     if(this.mapOpen) {
       if(action==='closeAdventureMap'||action==='pause') this.toggleAdventureMap(false);
       return;
     }
     if(action==='adventureMap') {this.toggleAdventureMap(true);return;}
+    if(action==='install') {
+      if(this.pwa?.install()) {this.installReturn=this.state;this.show('install');}
+      return;
+    }
+    if(action==='checkUpdate') {void this.pwa?.check(true);return;}
+    if(action.startsWith('download:')) {
+      const id=action.slice('download:'.length);
+      if(isWorld(id)&&released(id)) {
+        if(navigator.onLine) void this.pwa?.download(id);
+        else this.ui.toast('offlineMissing');
+      }
+      return;
+    }
     this.audio.start();this.audio.cue('click');
     if(action.startsWith('select:')) {
       const id=action.slice('select:'.length);
-      if(isWorld(id)) {this.landscape.request();void this.openWorld(id,true);}
+      if(isWorld(id)&&released(id)) {this.landscape.request();void this.openWorld(id);}
       return;
     }
     switch(action) {
@@ -312,28 +364,24 @@ export class Game {
         break;
       case 'worlds':
         this.persist();this.mapReturn=this.state;this.refreshWorlds();this.show('worlds');break;
-      case 'next': {
-        const next=worldIds.find(id=>adventures[id].prerequisite===this.worldId);
-        if(next) {this.landscape.request();void this.openWorld(next,true);}
-        break;
-      }
       case 'continue':
-        this.landscape.request();void this.openWorld(this.save.last(),true);break;
-      case 'new': case 'restart':
+        this.landscape.request();void this.openWorld(this.save.last());break;
+      case 'restart':
         this.landscape.request();
-        this.restartWorld=action==='restart'?this.worldId:'jungle';
+        this.restartWorld=this.worldId;
         if(this.state==='game') {this.persist();this.screenBeforeConfirm='pause';}
         else this.screenBeforeConfirm=this.state;
         if(this.save.read(this.restartWorld)) this.show('confirm');
-        else void this.openWorld(this.restartWorld,true);
+        else void this.openWorld(this.restartWorld);
         break;
       case 'confirm':
-        this.save.clear(this.restartWorld);void this.openWorld(this.restartWorld,true);
+        if(this.save.clear(this.restartWorld)) void this.openWorld(this.restartWorld);
+        else this.ui.toast('saveProblem');
         break;
       case 'settings': case 'how':
         this.panelReturn=this.state;this.show(action);break;
       case 'back':
-        this.show(this.state==='confirm'?this.screenBeforeConfirm:this.state==='worlds'?this.mapReturn:this.panelReturn);break;
+        this.show(this.state==='confirm'?this.screenBeforeConfirm:this.state==='worlds'?this.mapReturn:this.state==='install'?this.installReturn:this.panelReturn);break;
       case 'hint': this.showHint();break;
       case 'recenter': this.view?.recenter();break;
       case 'stopMotion': this.cancelAutomation(true);break;
@@ -352,7 +400,7 @@ export class Game {
           this.soundRestore={music:this.settings.music,effects:this.settings.effects};
           this.settings={...this.settings,music:false,effects:false};
         } else this.settings={...this.settings,...this.soundRestore};
-        this.save.writeSettings(this.settings);this.ui.settingsChanged(false);
+        this.settingsDirty=!this.save.writeSettings(this.settings);this.ui.settingsChanged(false);
         break;
       }
       case 'fullscreen':
@@ -378,7 +426,7 @@ export class Game {
       case 'size': this.settings.size=value==='small'||value==='large'?value:'medium';break;
       case 'quality': this.settings.quality=value==='low'||value==='medium'||value==='high'?value:'auto';break;
     }
-    this.save.writeSettings(this.settings);
+    this.settingsDirty=!this.save.writeSettings(this.settings);
     if(key==='quality') this.view?.setQuality(this.settings.quality);
     if(key==='language') this.world?.language(this.settings.language);
     this.ui.settingsChanged(key==='language');
@@ -506,7 +554,7 @@ export class Game {
 
   private frame=(stamp:number)=>{
     this.loop=requestAnimationFrame(this.frame);
-    if(document.hidden||this.orientationBlocked||this.mapOpen||!this.character||!this.view||!this.world||this.state==='loading') {
+    if(document.hidden||this.updateHeld||this.orientationBlocked||this.mapOpen||!this.character||!this.view||!this.world||this.state==='loading') {
       this.frameStamp=0;return;
     }
     const delta=this.frameStamp?(stamp-this.frameStamp)/1000:1/60;
@@ -557,5 +605,4 @@ export class Game {
     const travelHeading=advance?Math.atan2(velocity.x,velocity.z):facing;
     this.view.frame(p,floor,dt,menu,this.character.height,travelHeading,advance);
   };
-  offlineReady() { this.ui.setOffline(); }
 }

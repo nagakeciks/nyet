@@ -1,9 +1,13 @@
 # World progression
 
-Start in Banana Jungle. Collect 60 bananas, meet the four friends in Monkey Village and complete or skip the picnic to unlock Sunny Beach. Complete or skip the Sunny Beach sandcastle story to unlock Rainbow Island. The island has seven stripes and a restoration story at Rainbow Hill. World Map shows each world's collectible count and completion. The map is available from the main menu, pause menu and completion screen. Continue Adventure resumes the last visited world.
+Choose Adventure can start Banana Jungle, Sunny Beach or Rainbow Island from a fresh game. Continue Adventure returns to the last played world. Each released world has independent saved collection, checkpoints and completion. The pause and completion screens both link to adventure selection.
 
-Each world registers its spawn, playable zones, collectibles, collision map, story destination and optional prerequisite in `src/adventures.ts`. Game screens, physics, navigation and input are shared. Sunny Beach and Rainbow Island scenes are imported on demand and the departing world's scenery and friend rigs are disposed. All three worlds use the same decoded monkey asset.
+| Adventure | Items | Finale |
+| --- | --- | --- |
+| Banana Jungle | 60 bananas | Share and eat bananas at Monkey Village |
+| Sunny Beach | 60 coconuts | Build a sandcastle at Sandcastle Bay |
+| Rainbow Island | Seven rainbow stripes | Restore the rainbow at Rainbow Hill |
 
-The `nyet.adventure.v2` LocalStorage envelope stores a position, latest checkpoint, visited checkpoints, collectible IDs and story completion for each world. The campaign separately records achievements so restarting an earlier world leaves its unlocked worlds accessible. `nyet.settings.v1` continues to hold controls, camera, quality, language and sound.
+The registry in `src/adventures.ts` associates availability with released content. It defines each world's spawn, route and collision data, item IDs and ending. The player earns a star by completing a story. Replay preserves the collected items. Restart resets one run after confirmation and carries its achievement forward.
 
-An existing `nyet.adventure.v1` save becomes the Jungle record. Valid positions, checkpoints, banana IDs and earlier treasure completion carry forward. Its owner can go directly to the picnic if they already collected all 60 bananas. Completing or skipping that story activates the new unlock. Invalid positions recover at the last valid checkpoint or world spawn. Reloading the migrated record is idempotent.
+[Open adventure selection](OPEN_ADVENTURE_SELECTION.md) · [Rainbow Island](RAINBOW_ISLAND.md) · [Save migration](SAVE_MIGRATION.md)

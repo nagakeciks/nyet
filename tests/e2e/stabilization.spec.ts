@@ -1,6 +1,6 @@
 import { expect,test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { open,snapshot } from './driver';
+import { open,resume,snapshot } from './driver';
 import { distance,point } from '../../src/level';
 import { makeCollision, scenery } from '../../src/scenery-data';
 
@@ -28,7 +28,7 @@ for(const direction of [-1,1]) {
       }));
     },start);
     await open(page);
-    await page.getByRole('button',{name:'Continue Adventure'}).click();
+    await resume(page);
     const before=await read(page);
     expect(before.camera.mode).toBe('smart');
     const key=direction<0?'ArrowLeft':'ArrowRight';
@@ -105,7 +105,7 @@ test('legacy save, language, controller preferences and cached adventure survive
   await page.locator('[data-setting=language]').selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   await page.getByRole('button',{name:'Back'}).click();
-  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await resume(page);
   const state=await read(page);
   expect(distance(state.position,point(-49,-14.5))).toBeLessThan(.05);
   expect(state.checkpoints).toEqual(['home','forest','garden']);
@@ -129,7 +129,7 @@ test('Fixed Camera recenter preserves a world-space tap destination',async({page
     localStorage.setItem('nyet.settings.v1',JSON.stringify({cameraMode:'fixed'}));
   },start);
   await open(page);
-  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await resume(page);
   await expect.poll(async()=> (await read(page)).camera.boom).toBeGreaterThan(1);
   const target=await page.evaluate(({x,z})=>(window as unknown as {
     nyetProject(x:number,z:number):{x:number;y:number;visible:boolean};
@@ -153,7 +153,7 @@ test('tap travel turns Hybrid Smart Follow and manual input immediately holds it
     }));
   },position);
   await open(page);
-  await page.getByRole('button',{name:'Continue Adventure'}).click();
+  await resume(page);
   await expect.poll(async()=>{
     const [x,,z]=(await read(page)).camera.focus;
     return distance(position,point(x,z));

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { begin, finish, keyboard, open, snapshot, touch } from './driver';
+import { begin, finish, keyboard, open, resume, snapshot, touch } from './driver';
 import { distance, spawn } from '../../src/level';
 
 test('full keyboard adventure, all five checkpoints, and replay',async({page,browserName},info)=>{
@@ -12,7 +12,7 @@ test('full keyboard adventure, all five checkpoints, and replay',async({page,bro
   await page.screenshot({path:info.outputPath('main-menu.png')});
   await finish(page,keyboard(page),async label=>{await page.screenshot({path:info.outputPath(label+'.png')});});
   await page.keyboard.press('r');
-  await expect(page.getByRole('heading',{name:'Start a new adventure?'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Restart this adventure?'})).toBeVisible();
   await page.getByRole('button',{name:'Start Again'}).click();
   await expect(page.locator('#banana-number')).toHaveText('0 / 60');
   expect(errors).toEqual([]);
@@ -100,7 +100,7 @@ test('native multitouch, direction buttons, cancellation, and restored settings'
     await page.keyboard.press('Escape');
     const saved=(await snapshot(page)).position;
     await page.reload();
-    await page.getByRole('button',{name:'Continue Adventure'}).click();
+    await resume(page);
     expect(distance((await snapshot(page)).position,saved)).toBeLessThan(.2);
     await expect(page.locator('#app')).toHaveAttribute('data-hand','left');
     await expect(page.locator('#app')).toHaveAttribute('data-control-size','large');

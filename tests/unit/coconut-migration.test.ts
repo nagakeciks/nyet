@@ -26,7 +26,7 @@ describe('Sunny Beach coconut migration',()=>{
     save.read('beach');
     expect(data.get(progressKey)).toBe(normalized);
     expect(data.get(legacyBeachKey)).toBe(snapshot);
-    expect(save.unlocked('beach')).toBe(true);
+    expect(save.available('beach')).toBe(true);
   });
   it('retains completion and the full coconut achievement',()=>{
     const {save}=migrate(legacy,true);

@@ -117,7 +117,7 @@ test('the mini-map tracks collection, pauses Noah and ignores map input',async({
     expect((await state(page)).destination).toBeNull();
 
     await page.getByRole('button',{name:'Pause',exact:true}).tap();
-    await page.getByRole('button',{name:'World Map',exact:true}).tap();
+    await page.getByRole('button',{name:'Choose Adventure',exact:true}).tap();
     await page.locator('.world-card').filter({hasText:'Sunny Beach'}).getByRole('button',{name:'Start Adventure'}).tap();
     await expect(mini).toHaveAttribute('data-world','beach');
     await expect(mini.locator('[data-item^="coconut-"]')).toHaveCount(60);

@@ -43,7 +43,8 @@ test('picnic owns five hand props and restores a completed legacy coconut campai
   await page.screenshot({path:info.outputPath('five-hand-props.png')});
   await expect(page.getByRole('heading',{name:'Banana Jungle Complete!'})).toBeVisible({timeout:22000});
   expect((await state(page)).collected).toHaveLength(60);
-  await page.getByRole('button',{name:'Next Adventure'}).click();
+  await page.getByRole('button',{name:'Choose Another Adventure'}).click();
+  await page.locator('[data-act="select:beach"]').click();
   await expect.poll(async()=> (await state(page)).world).toBe('beach');
   await expect(page.locator('#banana-label')).toHaveText('Coconuts');
   await expect(page.locator('#banana-number')).toHaveText('60 / 60');
