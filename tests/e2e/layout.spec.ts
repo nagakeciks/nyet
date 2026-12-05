@@ -19,10 +19,15 @@ test('representative responsive layouts and orientation changes',async({browser}
     });
     try {
       const page=await context.newPage();
-      await open(page);
-      if(label==='phone-portrait') await page.screenshot({path:info.outputPath(label+'-menu.png')});
       if(w<h) {
+        await page.goto('/?qa');
+        await expect(page.getByRole('heading',{name:'Turn your device to play!'})).toBeVisible();
+        expect((await snapshot(page)).actualMonkey).toBe(false);
+        if(label==='phone-portrait') await page.screenshot({path:info.outputPath(label+'-menu.png')});
+        await page.setViewportSize({width:h,height:w});
         await chooseWorld(page,'jungle');
+        await expect(page.locator('#hud')).toBeVisible({timeout:45000});
+        await page.setViewportSize({width:w,height:h});
         await expect(page.getByRole('heading',{name:'Turn your device to play!'})).toBeVisible();
         const {position}=await snapshot(page);
         await page.keyboard.down('ArrowRight');
@@ -33,7 +38,10 @@ test('representative responsive layouts and orientation changes',async({browser}
         await page.setViewportSize({width:h,height:w});
         await expect(page.locator('#jump')).toBeVisible();
         expect((await snapshot(page)).screen).toBe('game');
-      } else await begin(page);
+      } else {
+        await open(page);
+        await begin(page);
+      }
       await expect(page.locator('#hud')).toBeVisible();
       if(w<1300) {
         await expect(page.locator('#dpad')).toBeVisible();

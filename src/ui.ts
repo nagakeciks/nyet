@@ -94,8 +94,7 @@ export class UI {
       <button class="action primary" id="story-interact" data-act="startStory" hidden></button>
       <section id="rotate-screen" role="dialog" aria-modal="true" aria-labelledby="rotate-title" tabindex="-1" hidden>
         <div class="rotate-card">
-          <span class="wordmark">Nyet</span>
-          <svg class="rotate-monkey" viewBox="0 0 104 94" aria-hidden="true"><circle cx="19" cy="44" r="18" fill="#d9a570"/><circle cx="85" cy="44" r="18" fill="#d9a570"/><path fill="#755445" d="M18 49c0-28 16-43 34-43s34 15 34 43S72 88 52 88 18 71 18 49"/><path fill="#efd3a5" d="M26 49c0-20 12-24 26-17 14-7 26-3 26 17 0 17-10 29-26 29S26 66 26 49"/><circle cx="42" cy="48" r="4" fill="#453831"/><circle cx="62" cy="48" r="4" fill="#453831"/><path d="M44 63q8 8 16 0" fill="none" stroke="#593e31" stroke-width="3" stroke-linecap="round"/></svg>
+          <img class="rotate-monkey" src="/icons/icon-maskable-192.png" alt="" width="192" height="192" loading="lazy">
           <svg class="rotate-phone" viewBox="0 0 100 82" aria-hidden="true"><path d="M19 54c-9-20 5-41 25-43m-10-6 11 6-8 9m44 9c9 20-5 41-25 43m10 6-11-6 8-9" fill="none" stroke="#e4a950" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g class="phone-turn"><rect x="36" y="16" width="28" height="50" rx="6" fill="#2c5c53"/><rect x="40" y="22" width="20" height="36" rx="3" fill="#cee7b0"/><circle cx="50" cy="62" r="1.7" fill="#fff9dc"/></g></svg>
           <h2 id="rotate-title"></h2><p id="rotate-alt"></p>
         </div>
@@ -153,13 +152,25 @@ export class UI {
   }
   rotate(blocked:boolean) {
     const overlay=el('rotate-screen');
+    if(blocked) {
+      // During rotation, viewport units can lag behind the visible area.
+      const viewport=window.visualViewport;
+      const portrait=viewport&&viewport.height>viewport.width?viewport:undefined;
+      const width=portrait?portrait.width*portrait.scale:window.innerWidth;
+      const height=portrait?portrait.height*portrait.scale:window.innerHeight;
+      this.root.style.setProperty('--portrait-width',Math.round(width)+'px');
+      this.root.style.setProperty('--portrait-height',Math.round(height)+'px');
+    }
     if(overlay.hidden===!blocked) return;
+    if(blocked) this.focusBeforeRotation=document.activeElement as HTMLElement;
+    this.root.toggleAttribute('data-portrait',blocked);
     overlay.hidden=!blocked;
     this.updateInert();
-    if(blocked) {
-      this.focusBeforeRotation=document.activeElement as HTMLElement;
-      overlay.focus({preventScroll:true});
-    } else if(this.focusBeforeRotation?.isConnected) this.focusBeforeRotation.focus({preventScroll:true});
+    if(blocked) overlay.focus({preventScroll:true});
+    else {
+      if(this.focusBeforeRotation?.isConnected) this.focusBeforeRotation.focus({preventScroll:true});
+      this.focusBeforeRotation=undefined;
+    }
   }
   showAdventureMap(open:boolean) {
     this.root.dataset.mapOpen=String(open);
@@ -305,7 +316,7 @@ export class UI {
     el('play-again').textContent=this.t('playAgain');
     this.canvas.setAttribute('aria-label',this.t(this.world));
     el('rotate-title').textContent=this.t('rotate');
-    el('rotate-alt').textContent=message(this.current().language==='ms'?'en':'ms','rotate');
+    el('rotate-alt').textContent=this.t('rotateGuide');
     el('story-skip').textContent=this.t('skipStory');
     el('story-caption').textContent=this.storyBeat&&this.storyBeat!=='complete'?this.t(storyText[this.storyBeat]):'';
     if(this.interaction) el('story-interact').textContent=this.t(this.interaction);

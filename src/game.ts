@@ -104,6 +104,7 @@ export class Game {
       if(this.settings.cameraDrag&&this.movementSource==='none'&&!this.destination.target&&this.player.grounded&&
         Math.hypot(this.player.velocity.x,this.player.velocity.z)<.18) this.view?.drag(delta);
     });
+    this.syncOrientation();
     window.addEventListener('blur',()=>{
       this.resetWorldPointer();
       if(this.state==='game') this.cancelAutomation(true);
@@ -148,17 +149,16 @@ export class Game {
 
   private canMove() { return this.state==='game'&&!this.orientationBlocked&&!this.mapOpen&&!this.updateHeld; }
   private syncOrientation() {
-    const active=['game','pause','story','victory'].includes(this.state);
-    const pausePanel=(this.state==='settings'||this.state==='how')&&this.panelReturn==='pause';
-    const adventureModal=this.state==='confirm'&&this.screenBeforeConfirm==='pause'||
-      this.state==='worlds'&&this.mapReturn!=='menu';
-    const blocked=this.landscape.blocked&&(active||pausePanel||adventureModal);
+    const blocked=this.landscape.blocked;
+    this.ui.rotate(blocked);
     if(blocked===this.orientationBlocked) return;
     this.orientationBlocked=blocked;
     this.input.reset();this.resetWorldPointer();this.cancelAutomation(true);this.frameStamp=0;
-    this.ui.rotate(blocked);
     if(blocked) {this.persist();this.audio.suspend();}
-    else if(!document.hidden&&!this.mapOpen) this.audio.resume();
+    else {
+      if(!document.hidden&&!this.mapOpen&&!this.updateHeld) this.audio.resume();
+      this.pwa?.safePoint();
+    }
   }
 
   async start(pwa:Pwa,restore?:UpdateRestore) {
@@ -206,17 +206,20 @@ export class Game {
     this.settingWorld=true;
     try {
       this.show('loading');
+      await this.landscape.waitForLandscape();
       if(this.pwa&&!await this.pwa.prepare(id)) {
         this.show(previous);
         this.ui.toast('offlineMissing',undefined,5700);
         return false;
       }
+      await this.landscape.waitForLandscape();
       if(!this.view) {
         try { this.view=new View(this.ui.canvas); }
         catch { this.fail('webglError');return false; }
       }
       if(!this.model||!this.character) {
         this.model=await loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);});
+        await this.landscape.waitForLandscape();
         this.character=new Character(this.model);
         this.destinationRing=this.makeDestinationRing();
         this.view.scene.add(this.character.root,this.effects.mesh,this.destinationRing);
@@ -251,6 +254,7 @@ export class Game {
         this.view.setObstructions(next.cameraObstacles);
         this.view.setLandscape(id,this.map.height);
       }
+      await this.landscape.waitForLandscape();
       this.world.language(this.settings.language);
       this.root.setAttribute('data-world-live','');
       this.launch(this.save.enter(id));
@@ -352,7 +356,7 @@ export class Game {
   private command(action:string) {
     if(this.updateHeld||this.settingWorld) return;
     if(action==='retry') {this.show('menu');return;}
-    if(this.orientationBlocked&&action!=='sound') return;
+    if(this.orientationBlocked) return;
     if(this.mapOpen) {
       if(action==='closeAdventureMap'||action==='pause') this.toggleAdventureMap(false);
       return;
