@@ -5,12 +5,15 @@ import type { Point } from '../../src/level';
 import { Navigation } from '../../src/navigation';
 import { makeIslandCollision } from '../../src/island';
 import { makeBeachCollision } from '../../src/beach';
+import { makeDinosaurCollision } from '../../src/dinosaur-land';
+import type { WorldId } from '../../src/adventures';
 import { makeCollision } from '../../src/scenery-data';
 
 export interface Snapshot {
   position: Point & {y:number}; velocity:Point; grounded:boolean; collected:string[]; checkpoints:string[];
   actualMonkey:boolean; screen:string; victory:boolean; fps:number; drawCalls:number; triangles:number; hint:Point[];
-  world:'jungle'|'beach'|'island'; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
+  world:WorldId;
+  dinosaurs?:{id:string;state:string;position:Point}[];dinosaurModels?:{id:string;clip:string;height:number;visible:boolean}[]; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
   castle:number; available:string[]; camera:{yaw:number};
 }
 export async function snapshot(page:Page):Promise<Snapshot> {
@@ -34,8 +37,8 @@ export async function begin(page:Page) {
   await expect(page.locator('#banana-number')).toHaveText('0 / 60');
   expect((await snapshot(page)).actualMonkey).toBe(true);
 }
-type Drive={ guided?:boolean; steer(dx:number,dz:number,d:number):Promise<void>; release():Promise<void> };
-export function keyboard(page:Page):Drive {
+type Drive={ guided?:boolean; guideDistance?:number; steer(dx:number,dz:number,d:number):Promise<void>; release():Promise<void> };
+export function keyboard(page:Page,precise=false):Drive {
   let pressed=new Set<string>();
   async function set(keys:string[]) {
     const next=new Set(keys);
@@ -44,11 +47,12 @@ export function keyboard(page:Page):Drive {
     pressed=next;
   }
   return {
-    guided:true,
+    guided:true,guideDistance:precise?.87:undefined,
     steer:async(dx,dz)=>{
       const keys=[];
-      if(Math.abs(dx)>.42*Math.abs(dz)) keys.push(dx>0?'d':'a');
-      if(Math.abs(dz)>.42*Math.abs(dx)) keys.push(dz>0?'s':'w');
+      const angle=precise?.19:.42;
+      if(Math.abs(dx)>angle*Math.abs(dz)) keys.push(dx>0?'d':'a');
+      if(Math.abs(dz)>angle*Math.abs(dx)) keys.push(dz>0?'s':'w');
       await set(keys);
     },
     release:()=>set([])
@@ -94,7 +98,7 @@ async function drive(page:Page,controls:Drive,target:Point,tolerance=.84) {
     let aim=target;
     if(controls.guided && length>2) {
       const dx=(target.x-origin.x)/length,dz=(target.z-origin.z)/length;
-      const along=Math.max(0,Math.min(length,(p.x-origin.x)*dx+(p.z-origin.z)*dz+1.8));
+      const along=Math.max(0,Math.min(length,(p.x-origin.x)*dx+(p.z-origin.z)*dz+(controls.guideDistance??1.8)));
       aim=point(origin.x+dx*along,origin.z+dz*along);
     }
     const yaw=state.camera.yaw,dx=aim.x-p.x,dz=aim.z-p.z;
@@ -126,9 +130,14 @@ const beachRoomy=new Navigation(p=>[point(0,0),point(.55,0),point(-.55,0),point(
 const island=makeIslandCollision();
 const islandNav=new Navigation(p=>island.valid(p));
 const islandRoomy=new Navigation(p=>island.valid(p,1.03));
+const dinosaur=makeDinosaurCollision();
+const dinosaurNav=new Navigation(p=>dinosaur.valid(p,.75));
+const dinosaurRoomy=new Navigation(p=>dinosaur.valid(p,1.02));
+const dinosaurNormal=new Navigation(p=>dinosaur.valid(p));
 export async function cross(page:Page,controls:Drive,target:Point) {
   const {world,position}=await snapshot(page);
-  const plan=world==='island'?islandRoomy.path(position,[target])??islandNav.path(position,[target]):
+  const plan=world==='dinosaur'?dinosaurRoomy.path(position,[target])??dinosaurNav.path(position,[target])??dinosaurNormal.path(position,[target]):
+    world==='island'?islandRoomy.path(position,[target])??islandNav.path(position,[target]):
     world==='beach'?beachRoomy.path(position,[target])??beachNav.path(position,[target]):
     roomy.path(position,[target])??nav.path(position,[target]);
   if(!plan) throw new Error('Missing route to '+JSON.stringify(target));

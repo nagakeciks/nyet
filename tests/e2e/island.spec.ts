@@ -11,7 +11,7 @@ test('starts Rainbow Island as the first adventure, collects the colours in reve
   await expect(page.getByRole('button',{name:'Continue Adventure'})).toHaveCount(0);
   await page.getByRole('button',{name:'Choose Adventure'}).click();
   const card=page.locator('.world-card').filter({hasText:'Rainbow Island'});
-  await expect(page.getByRole('button',{name:'Start Adventure'})).toHaveCount(3);
+  await expect(page.getByRole('button',{name:'Start Adventure'})).toHaveCount(4);
   await page.screenshot({path:info.outputPath('world-card.png')});
   await card.getByRole('button',{name:'Start Adventure'}).click();
   await expect(page.locator('#banana-number')).toHaveText('0 / 7');

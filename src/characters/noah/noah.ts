@@ -1,5 +1,6 @@
 import { SkinnedMesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { Footprint } from '../../dinosaur-rescue';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { contactShadow } from '../../character';
@@ -68,14 +69,14 @@ export class Noah {
       phase:this.rig.phase,steer:this.steer,visitedZones:this.roaming.visitedZones,targetZone:this.roaming.targetZone,clip:centerClip,clips:this.clips,visible:this.scene.visible,valid:this.roaming.ready};
   }
 
-  update(dt:number,player:Point,active:boolean) {
+  update(dt:number,player:Point,active:boolean,animals?:readonly Footprint[]) {
     this.scene.visible=active&&this.roaming.ready&&distance(player,this.rig.root.position)<31;
     if(!active||!this.roaming.ready) return;
     const tick=1/60;
     this.accumulator+=Math.min(dt,.10);
     while(this.accumulator>=tick) {
       this.accumulator-=tick;
-      const move=this.roaming.step(tick,player);
+      const move=this.roaming.step(tick,player,animals);
       if(move.speed>0) {
         this.place();
         this.steer=move.steer;

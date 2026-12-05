@@ -48,8 +48,10 @@ const character=['/assets/models/monkey-draco.glb','/assets/characters/noah/Noah
 const draco=files.filter(path=>/\/draco_(?:decoder|wasm_wrapper)(?:[.-][^/]+)+$/.test(path));
 for(const path of draco) shell.delete(path);
 const shared=[...character,...draco,...graphAssets('src/characters/noah/noah.ts')];
-const worlds=Object.fromEntries(Object.entries({jungle:'world',beach:'beach-world',island:'island-world'}).map(([id,chunk])=>[
-  id,[...new Set([...shared,...graphAssets('src/'+chunk+'.ts')])].filter(path=>!shell.has(path))
+const dinosaurModels=['brachiosaurus.glb','stegosaurus.glb','triceratops.glb','Baby_T_Rex.glb','Mother_T_Rex.glb']
+  .map(file=>'/assets/characters/dinosaurs/'+file);
+const worlds=Object.fromEntries(Object.entries({jungle:'world',beach:'beach-world',island:'island-world',dinosaur:'dinosaur-world'}).map(([id,chunk])=>[
+  id,[...new Set([...shared,...graphAssets('src/'+chunk+'.ts'),...(id==='dinosaur'?dinosaurModels:[])])].filter(path=>!shell.has(path))
 ]));
 for(const path of [...shell,...Object.values(worlds).flat()]) {
   if(!input.has(path)) throw new Error('Release asset is missing '+path);

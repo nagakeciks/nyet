@@ -1,3 +1,5 @@
+import { dinosaurFamilies, families } from './dinosaur-land';
+import { dinosaurIcon } from './dinosaur-icons';
 import type { ZoneId } from './level';
 import { AdventureMap } from './minimap';
 import { adventures } from './adventures';
@@ -17,7 +19,7 @@ const icon=(value:string)=>'<span class="symbol" aria-hidden="true">'+value+'</s
 
 interface WorldCard { id:WorldId; collected:number; completed:boolean; available:boolean; saved:boolean }
 const storyText:Record<Exclude<Beat,'complete'>,TextKey>={arrival:'storyArrival',welcome:'storyWelcome',sharing:'storySharing',
-  seating:'storySeating',eating:'storyEating',preparing:'storyPrepare',building:'storyBuilding',growing:'storyGrowth',gathering:'storyGather',restoring:'storyRestore',brightening:'storyBright',celebrating:'storyCelebrate'};
+  seating:'storySeating',eating:'storyEating',preparing:'storyPrepare',building:'storyBuilding',growing:'storyGrowth',gathering:'storyGather',restoring:'storyRestore',brightening:'storyBright',familyGather:'dinoStoryGather',familyJoy:'dinoStoryJoy',celebrating:'storyCelebrate'};
 
 export class UI {
   readonly canvas: HTMLCanvasElement;
@@ -39,6 +41,8 @@ export class UI {
   private cards:WorldCard[]=[];
   private stripeIds:ReadonlySet<string>=new Set();
   private restored=false;
+  private dinoIds:ReadonlySet<string>=new Set();
+  private following=0;
   private storyBeat?:Beat;
   private interaction?:TextKey;
   private focusBeforeRotation?:HTMLElement;
@@ -55,7 +59,7 @@ export class UI {
       <section id="panel"></section>
       <footer id="edition"><span></span></footer>
       <section id="hud">
-        <div class="score"><span class="fruit" aria-hidden="true">🍌</span><div><span id="banana-label"></span><strong id="banana-number"></strong><span id="rainbow-slots" hidden>${stripes.map(({colour})=>'<i style="--stripe:'+colour+'"></i>').join('')}</span></div></div>
+        <div class="score"><span class="fruit" aria-hidden="true">🍌</span><div><span id="banana-label"></span><strong id="banana-number"></strong><span id="rainbow-slots" hidden>${stripes.map(({colour})=>'<i style="--stripe:'+colour+'"></i>').join('')}</span><span id="dinosaur-families" hidden></span></div></div>
         <div class="place"><span class="place-leaf" aria-hidden="true">✦</span><div><strong id="zone-name"></strong><span id="zone-score"></span></div></div>
         <div class="hud-actions">
           <button class="icon-button" data-act="recenter" id="recenter">${svg('<path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4"/><circle cx="12" cy="12" r="3"/>')}</button>
@@ -116,6 +120,9 @@ export class UI {
     this.root.dataset.world=id;
     this.cards=cards;
     this.updateLabels();
+  }
+  dinosaurProgress(ids:ReadonlySet<string>,following:number) {
+    this.dinoIds=ids;this.following=following;this.updateLabels();
   }
   stripeProgress(ids:ReadonlySet<string>,restored:boolean) {
     this.stripeIds=ids;this.restored=restored;
@@ -255,7 +262,9 @@ export class UI {
     this.adventureMap.labels();
     const copy=adventureText[this.world],island=this.world==='island';
     el('banana-label').textContent=this.t(copy.items);
-    this.root.querySelector('.score .fruit')!.textContent=copy.character;
+    const badge=this.root.querySelector('.score .fruit')!;
+    if(this.world==='dinosaur') badge.innerHTML=dinosaurIcon('brachiosaurus');
+    else badge.textContent=copy.character;
     el('banana-number').textContent=this.totals.all+' / '+adventures[this.world].items.length;
     const slots=el('rainbow-slots');
     slots.hidden=!island;
@@ -264,8 +273,17 @@ export class UI {
       slot.toggleAttribute('data-found',found);
       slot.setAttribute('title',this.t(item.name)+(found?' ✓':''));
     }
+    const dinosaur=this.world==='dinosaur';
+    const familyStrip=el('dinosaur-families');
+    familyStrip.hidden=!dinosaur;
+    if(dinosaur) familyStrip.innerHTML=dinosaurFamilies.map(family=>{
+      const count=Number(this.dinoIds.has(family+'-1'))+Number(this.dinoIds.has(family+'-2'));
+      return '<span class="family-chip" style="--family:'+families[family].tint+'" title="'+
+        this.t('dinoFamilyCount',{family:this.t(family),count})+'">'+dinosaurIcon(family)+'<b>'+count+'/2</b></span>';
+    }).join('');
     el('zone-name').textContent=this.t(this.zone);
     el('zone-score').textContent=island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
+      dinosaur?this.t(this.totals.all===8?'friendshipHill':this.following?'dinoFollowing':'dinoFindNext',{count:this.following}):
       this.totals.zone+' / '+this.totals.max+(this.totals.zone===this.totals.max?' ✦':'');
     this.canvas.setAttribute('aria-label',this.t(this.world));
     el('rotate-title').textContent=this.t('rotate');
@@ -369,7 +387,7 @@ export class UI {
           const copy=adventureText[card.id];
           return '<article class="world-card"><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
             this.t(card.id)+(card.completed?' <span class="completion-star" aria-hidden="true" title="'+this.t('worldDone')+'">★</span>':'')+
-            '</h3><p>'+copy.character+' '+card.collected+' / '+adventures[card.id].items.length+' · '+
+            '</h3><p>'+(card.id==='dinosaur'?dinosaurIcon('brachiosaurus'):copy.character)+' '+card.collected+' / '+adventures[card.id].items.length+' · '+
             this.t(card.id==='island'?'islandType':copy.items)+'</p>'+
             (card.completed?'<p class="world-completed">'+this.t('worldDone')+'</p>':'')+
             (card.available?button('select:'+card.id,card.completed?'exploreAgain':card.saved?'continue':'start','primary')+

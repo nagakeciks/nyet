@@ -2,6 +2,8 @@
 
 ## Architecture
 
+- `dinosaur-land.ts` defines the five regions, family IDs, rescue anchors and shared collision data. `dinosaur-rescue.ts` owns follower state and reunion commits. `dinosaur-models.ts` shares five GLBs across twelve rigs. Keep the existing save and PWA interfaces when evolving the world.
+
 - `island.ts` defines colour zones, stripe IDs, protected terrain and Noah destinations. `island-world.ts` draws the scenery and restoration state.
 - `level.ts` defines routes, collectible distribution and progression landmarks. `scenery-data.ts` defines placement and associated solid geometry.
 - `physics.ts` owns continuous terrain, fixed movement steps and safety validation. `navigation.ts` uses the same validity predicate to route hints.

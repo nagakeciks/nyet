@@ -31,7 +31,7 @@ test('downloads worlds independently, retries a failed model and plays all three
     expect(origin.requests.get('/assets/characters/noah/Noah_Cycling_Mobile.glb')).toBeUndefined();
     expect((await snapshot(page)).actualMonkey).toBe(false);
     await menu(page);
-    await expect(page.getByRole('button',{name:'Start Adventure'})).toHaveCount(3);
+    await expect(page.getByRole('button',{name:'Start Adventure'})).toHaveCount(4);
     await page.screenshot({path:info.outputPath('open-adventures.png')});
     origin.use(fixture,'/assets/characters/noah/Noah_Cycling_Mobile.glb');
     await card(page,'Banana Jungle').getByRole('button',{name:'Download Adventure'}).click();

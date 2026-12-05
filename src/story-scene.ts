@@ -169,6 +169,7 @@ export class StoryScene {
 
   update(timeline:Cinematic,dt:number) {
     this.root.visible=true;
+    if(this.definition.ending==='friendship') {this.friendship(timeline,dt);return;}
     if(this.definition.ending==='rainbow') {this.restoreTheRainbow(timeline,dt);return;}
     const beat=timeline.beat,progress=timeline.fraction,picnic=this.definition.ending==='picnic';
     const seated=picnic&&['seating','eating','celebrating','complete'].includes(beat);
@@ -262,6 +263,30 @@ export class StoryScene {
     const side=wide?(celebration?2.2:lerp(5.2,2.5,progress)):beat==='arrival'?3.1:-2.6;
     this.eye.set(this.center.x+side,floor+(wide?8.2:4.4),this.center.z+(wide?21.6:10.2));
     this.focus.set(this.center.x,floor+(wide?4.9:beat==='gathering'?2.15:1.27),this.center.z+(wide?-5.7:0));
+  }
+
+  private friendship(timeline:Cinematic,dt:number) {
+    const {beat,fraction}=timeline,center=this.center,floor=this.ground(center);
+    const wide=beat==='celebrating'||beat==='complete';
+    const family=beat==='familyGather'||beat==='familyJoy';
+    const shot=wide?'wide':beat;
+    this.changedShot=shot!==this.previous;this.previous=shot;
+    for(const [i,character] of this.cast.entries()) {
+      const anchor=i===0?this.at(0,1.05):this.at((i-2.5)*2.35,1.7+Math.abs(i-2.5)*.53);
+      const start=i===0?(this.start??anchor):this.anchors[i-1];
+      const walking=beat==='arrival'&&walkLine(start,anchor,this.valid);
+      const p=walking?this.at(lerp(start.x,anchor.x,fraction)-center.x,lerp(start.z,anchor.z,fraction)-center.z):anchor;
+      character.story(p,this.ground(p),walking?yawTo(start,anchor):yawTo(p,this.at(0,18)),
+        walking?'walk':beat==='familyJoy'||beat==='celebrating'?'cheer':'stand',undefined,dt);
+    }
+    if(family) {
+      const side=beat==='familyGather'?-1:1;
+      this.eye.set(center.x+side*(8.2-fraction),floor+6.9,center.z+10.9);
+      this.focus.set(center.x+side*7.4,floor+1.8,center.z-7.3);
+    } else {
+      this.eye.set(center.x+(wide?lerp(1.4,-1.4,fraction):1.15),floor+(wide?10.9:4.6),center.z+(wide?22.6:10.1));
+      this.focus.set(center.x,floor+(wide?2.2:1.08),center.z+(wide?-4.8:.9));
+    }
   }
 
   restore() {

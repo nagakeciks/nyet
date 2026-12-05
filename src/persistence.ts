@@ -1,3 +1,4 @@
+import { babyIds } from './dinosaur-land';
 import { distance } from './level';
 import { legacyBeachItems } from './beach';
 import { adventures, isWorld, released, worldIds } from './adventures';
@@ -37,6 +38,7 @@ export interface Progress {
   storyComplete?:boolean;
   lastPlayedAt?:number;
   run?:string;
+  discoveredBabies?:string[];
 }
 export const newProgress=(world:WorldId='jungle'):Progress=>({
   version:1,position:{...adventures[world].spawn},checkpoint:null,visited:[],collected:[],victory:false
@@ -66,7 +68,9 @@ export class SaveSystem {
     const fallback=definition.zones.find(zone=>zone.id===checkpoint)?.checkpoint??definition.spawn;
     const position=raw.position&&this.valid(raw.position,world)?raw.position:fallback;
     const full=collected.length===definition.items.length;
+    const discovered=world==='dinosaur'&&Array.isArray(raw.discoveredBabies)?raw.discoveredBabies.filter(id=>babyIds.has(id)):[];
     return {version:1,position:{x:position.x,z:position.z},checkpoint,visited,collected,
+      ...(world==='dinosaur'?{discoveredBabies:[...new Set([...discovered,...collected])]}:{}),
       ...(typeof raw.lastPlayedAt==='number'&&Number.isFinite(raw.lastPlayedAt)?{lastPlayedAt:raw.lastPlayedAt}:{}),
       ...(typeof raw.run==='string'?{run:raw.run}:{}),
       victory:raw.victory===true&&full,...(raw.storyComplete===true&&full?{storyComplete:true}:{})};
@@ -151,6 +155,9 @@ export class SaveSystem {
     const storyComplete=progress.storyComplete||saved?.storyComplete;
     data.worlds[world]={...progress,collected,visited,storyComplete,victory:progress.victory||saved?.victory===true,
       lastPlayedAt:Math.max(progress.lastPlayedAt??0,saved?.lastPlayedAt??0)};
+    if(world==='dinosaur') data.worlds[world]!.discoveredBabies=[...new Set([
+      ...(saved?.discoveredBabies??[]),...(progress.discoveredBabies??[]).filter(id=>babyIds.has(id)),...collected
+    ])];
     if(storyComplete&&collected.length===adventures[world].items.length) data.completed[world]=true;
     return this.flush(data);
   }
@@ -197,6 +204,7 @@ export class Adventure {
     return true;
   }
   collectNear(p: Point) {
+    if(this.definition.collectible==='rescue') return [];
     return this.definition.items.filter(b => !this.ids.has(b.id) && distance(b,p)<motion.collectionRadius && this.collect(b.id));
   }
   zoneCount(id: ZoneId) { return this.definition.items.filter(b => b.zone===id && this.ids.has(b.id)).length; }

@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
+import { babies } from '../../src/dinosaur-land';
 import { coconuts } from '../../src/beach';
 import { snapshot } from './driver';
 import { testOrigin } from './pwa-origin';
@@ -15,7 +16,7 @@ const ready=(page:Page)=>expect(page.locator('#edition')).toHaveText('Game menu 
 const waiting=(page:Page)=>page.evaluate(async()=>Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting));
 const seedIds=coconuts.map(item=>item.id);
 
-test('two real workers preserve three saves and wait for every tab, including a failed install and failed save',async({browser,browserName},info)=>{
+test('two real workers preserve four saves and wait for every tab, including a failed install and failed save',async({browser,browserName},info)=>{
   test.skip(browserName!=='webkit','Use the accelerated WebKit renderer for the update and cinematic run.');
   test.setTimeout(180000);
   const a=process.env.NYET_FIXTURE_DIR??'dist',b=info.outputPath('build-b');
@@ -32,7 +33,9 @@ test('two real workers preserve three saves and wait for every tab, including a 
       localStorage.setItem('nyet.adventure.v2',JSON.stringify({version:2,lastWorld:'island',worlds:{
         jungle:{version:1,position:{x:-73,z:46},checkpoint:'home',visited:['home'],collected:['home-1'],victory:false},
         beach:{version:1,position:{x:63,z:17},checkpoint:'sandcastle',visited:['sandcastle'],collected:ids,victory:false},
-        island:{version:1,position:{x:0,z:37},checkpoint:'rainbowHill',visited:['rainbowHill'],collected:['rainbow_green'],victory:false}
+        island:{version:1,position:{x:0,z:37},checkpoint:'rainbowHill',visited:['rainbowHill'],collected:['rainbow_green'],victory:false},
+        dinosaur:{version:1,position:{x:-38,z:27},checkpoint:'fernForest',visited:['fernForest'],collected:['trex-2'],
+          discoveredBabies:['trex-2','brachiosaurus-1'],victory:false}
       },completed:{}}));
       localStorage.setItem('nyet.settings.v1',JSON.stringify({quality:'low',cameraMode:'fixed',music:false,effects:false}));
     },seedIds);
@@ -113,5 +116,12 @@ test('two real workers preserve three saves and wait for every tab, including a 
     expect(stored.worlds.island.collected).toContain('rainbow_green');
     expect(await first.evaluate(()=>sessionStorage.getItem('nyet.update.restore'))).toBeNull();
     await first.screenshot({path:info.outputPath('updated-and-restored.png')});
+    await first.getByRole('button',{name:'Choose Adventure',exact:true}).click();
+    await first.locator('[data-act="select:dinosaur"]').click();
+    await expect(first.locator('#banana-number')).toHaveText('1 / 8',{timeout:45000});
+    const restored=(await snapshot(first)).dinosaurs;
+    expect(restored?.find(baby=>baby.id===babies[2].id)?.state).toBe('waiting');
+    expect(restored?.find(baby=>baby.id===babies[7].id)?.state).toBe('reunited');
+    await first.screenshot({path:info.outputPath('updated-dinosaur-save.png')});
   } finally {await context.close();await origin.close();}
 });

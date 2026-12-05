@@ -4,14 +4,15 @@ import { beachEnding, beachSpawn, beachZones, makeBeachCollision, coconuts } fro
 import { makeCollision } from './scenery-data';
 import type { CollisionMap } from './physics';
 import { islandSpawn, islandStripeItems, islandZoneAt, islandZones, makeIslandCollision, rainbowHill } from './island';
+import { babies, dinosaurSpawn, dinosaurZoneAt, dinosaurZones, friendshipHill, makeDinosaurCollision } from './dinosaur-land';
 import type { StoryKind } from './cinematic';
 
-export const worldIds=['jungle','beach','island'] as const;
+export const worldIds=['jungle','beach','island','dinosaur'] as const;
 export type WorldId=typeof worldIds[number];
 export interface WorldDefinition {
   id:WorldId;
   title:WorldId;
-  collectible:'banana'|'coconut'|'stripe';
+  collectible:'banana'|'coconut'|'stripe'|'rescue';
   zones:Zone[];
   items:BananaSpec[];
   spawn:Point;
@@ -25,8 +26,11 @@ export const adventures:Record<WorldId,WorldDefinition>={
   beach:{id:'beach',title:'beach',collectible:'coconut',zones:beachZones,items:coconuts,spawn:beachSpawn,destination:beachEnding,
     releaseStatus:'released',ending:'sandcastle',collision:makeBeachCollision},
   island:{id:'island',title:'island',collectible:'stripe',zones:islandZones,items:islandStripeItems,spawn:islandSpawn,
-    destination:rainbowHill,releaseStatus:'released',ending:'rainbow',collision:makeIslandCollision}
+    destination:rainbowHill,releaseStatus:'released',ending:'rainbow',collision:makeIslandCollision},
+  dinosaur:{id:'dinosaur',title:'dinosaur',collectible:'rescue',zones:dinosaurZones,
+    items:babies.map(baby=>({...baby,bonus:false})),spawn:dinosaurSpawn,destination:friendshipHill,
+    releaseStatus:'released',ending:'friendship',collision:makeDinosaurCollision}
 };
 export const isWorld=(value:unknown):value is WorldId=>typeof value==='string'&&worldIds.some(id=>id===value);
 export const released=(world:WorldId)=>adventures[world].releaseStatus==='released';
-export const adventureZone=(definition:WorldDefinition,position:Point)=>definition.id==='island'?islandZoneAt(position):zoneAt(position,definition.zones);
+export const adventureZone=(definition:WorldDefinition,position:Point)=>definition.id==='island'?islandZoneAt(position):definition.id==='dinosaur'?dinosaurZoneAt(position):zoneAt(position,definition.zones);

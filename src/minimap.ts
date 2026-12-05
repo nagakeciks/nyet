@@ -1,3 +1,5 @@
+import { babies, dinosaurFamilies, dinosaurPools, families } from './dinosaur-land';
+import { dinosaurSilhouette } from './dinosaur-icons';
 import { boardwalk, shoreline, tidePools } from './beach';
 import { bridges, pond, waterfall } from './level';
 import { bridgePools, islandLagoon, rainbowBridges, stripeById, stripes } from './island';
@@ -27,9 +29,9 @@ const isBeach=(world:WorldDefinition)=>world.id==='beach';
 function markup(world:WorldDefinition,map:CollisionMap) {
   const {x,z}=map.bounds;
   const beach=isBeach(world);
-  const island=world.id==='island';
-  const pools=island?[islandLagoon,...bridgePools]:[pond,waterfall,...tidePools];
-  const water=island?pools.map(p=>circle(p,p.radius+.32,'map-water')).join(''):beach
+  const island=world.id==='island',dinosaur=world.id==='dinosaur';
+  const pools=dinosaur?dinosaurPools:island?[islandLagoon,...bridgePools]:[pond,waterfall,...tidePools];
+  const water=island||dinosaur?pools.map(p=>circle(p,p.radius+.32,'map-water')).join(''):beach
     ? rect({x:0,z:(shoreline-z)*.5},x,(shoreline+z)*.5,'map-water')+
       tidePools.map(p=>circle(p,p.radius+.55,'map-water')).join('')
     : circle(pond,pond.radius,'map-water')+circle(waterfall,waterfall.radius,'map-water');
@@ -38,9 +40,15 @@ function markup(world:WorldDefinition,map:CollisionMap) {
   const blockers=obstacles.map(o=>'radius' in o?circle(o,o.radius,'map-blocker'):rect(o,o.halfX,o.halfZ,'map-blocker')).join('');
   const trails=world.zones.map(zone=>'<polyline class="map-path" points="'+path(zone.path)+'"/>'+
     '<polyline class="map-path map-detour" points="'+path(zone.detour)+'"/>').join('');
-  const decks=island?rainbowBridges.map(deck=>rect(deck,deck.halfWidth,deck.halfLength,'map-bridge')).join(''):
+  const decks=dinosaur?'':island?rainbowBridges.map(deck=>rect(deck,deck.halfWidth,deck.halfLength,'map-bridge')).join(''):
     (beach?[boardwalk]:bridges).map(deck=>rect(deck,deck.halfLength,deck.halfWidth,'map-bridge')).join('');
-  const marks=world.items.map(p=>{
+  const shape=(family:typeof dinosaurFamilies[number])=>'<path transform="translate(-2.4 -2.4) scale(.2)" d="'+dinosaurSilhouette(family)+'"/>';
+  const motherMarks=dinosaur?dinosaurFamilies.map(family=>'<g class="map-family" data-family="'+family+
+    '" transform="'+translate(families[family].home)+'" style="--family:'+families[family].tint+'"><circle r="3.45"/>'+
+    shape(family)+'<text x="1.9" y="-.5"></text></g>').join(''):'';
+  const marks=dinosaur?babies.map(baby=>'<g class="map-item map-baby" data-item="'+baby.id+'" transform="'+translate(baby)+
+    '" style="--family:'+families[baby.family].tint+'"><circle r="2.15"/><g transform="scale(.64)">'+shape(baby.family)+'</g></g>').join(''):
+    world.items.map(p=>{
     const colour=stripeById.get(p.id)?.colour;
     const style=colour?' style="--stripe:'+colour+'"':'';
     return '<g class="map-item" data-item="'+p.id+'" transform="'+translate(p)+'"'+style+'>'+
@@ -53,7 +61,7 @@ function markup(world:WorldDefinition,map:CollisionMap) {
     const p=zone.path[Math.floor(zone.path.length/2)];
     return '<text class="map-zone" data-zone="'+zone.id+'" x="'+Math.max(-x+22,Math.min(x-22,p.x))+'" y="'+(p.z-7)+'"></text>';
   }).join('');
-  return rect({x:0,z:0},x,z,'map-land')+trails+blockers+water+decks+checkpoints+marks+
+  return rect({x:0,z:0},x,z,'map-land')+trails+blockers+water+decks+checkpoints+marks+motherMarks+
     '<g class="map-objective" transform="'+translate(world.destination)+'"><circle r="4.65"/>'+
     '<g class="map-friends">'+friends+'</g><g class="map-star">'+star+'</g></g>'+
     labels+'<g class="map-rider" visibility="hidden">'+bike+'</g><g class="map-player">'+arrow+'</g>'+
@@ -150,8 +158,9 @@ export class AdventureMap {
     this.close.textContent=this.t('closeMap');
     if(!this.world) return;
     this.title.textContent=this.t(this.world.title);
-    this.trailText.textContent=this.t('mapTrail');
+    this.trailText.textContent=this.t(this.world.id==='dinosaur'?'dinoLegend':'mapTrail');
     this.destination.textContent=this.t(adventureText[this.world.id].goal);
+    this.destination.hidden=this.world.id==='dinosaur'&&Number(this.total.dataset.remaining??this.world.items.length)>0;
     this.riderText.textContent=this.t('mapRider');
     this.active?.art.querySelectorAll<SVGTextElement>('[data-zone]').forEach(label=>{
       label.textContent=this.t(label.dataset.zone as TextKey);
@@ -162,7 +171,8 @@ export class AdventureMap {
   setRemaining(count:number) {
     if(!this.world) return;
     this.total.dataset.remaining=String(count);
-    this.total.textContent=this.t(adventureText[this.world.id].remaining,{count});
+    this.total.textContent=this.t(this.world.id==='dinosaur'&&count===0?'dinoAchievement':adventureText[this.world.id].remaining,{count});
+    this.destination.hidden=this.world.id==='dinosaur'&&count>0;
     this.active?.objective.classList.toggle('ready',count===0);
   }
 
@@ -177,6 +187,18 @@ export class AdventureMap {
     if(marker===this.hintMarker) this.highlight();
     marker?.setAttribute('data-collected','');
     this.setRemaining(remaining);
+  }
+
+  rescue(discovered:ReadonlySet<string>,reunited:ReadonlySet<string>) {
+    if(this.world?.id!=='dinosaur'||!this.active) return;
+    for(const [id,marker] of this.active.items) marker.toggleAttribute('data-discovered',discovered.has(id));
+    for(const family of dinosaurFamilies) {
+      const ids=[family+'-1',family+'-2'];
+      const marker=this.active.art.querySelector<SVGGElement>('[data-family="'+family+'"]')!;
+      const count=ids.filter(id=>reunited.has(id)).length;
+      marker.toggleAttribute('data-target',ids.some(id=>discovered.has(id)&&!reunited.has(id)));
+      marker.querySelector('text')!.textContent=count>0?String(count):'';
+    }
   }
 
   update(position:Point,yaw:number,noah?:Point) {

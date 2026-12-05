@@ -1,5 +1,5 @@
-export type StoryKind='picnic'|'sandcastle'|'rainbow';
-export type Beat='arrival'|'welcome'|'sharing'|'seating'|'eating'|'preparing'|'building'|'growing'|'gathering'|'restoring'|'brightening'|'celebrating'|'complete';
+export type StoryKind='picnic'|'sandcastle'|'rainbow'|'friendship';
+export type Beat='arrival'|'welcome'|'sharing'|'seating'|'eating'|'preparing'|'building'|'growing'|'gathering'|'restoring'|'brightening'|'familyGather'|'familyJoy'|'celebrating'|'complete';
 interface Segment { beat:Exclude<Beat,'complete'>; seconds:number }
 const scripts:Record<StoryKind,Segment[]>={
   picnic:[
@@ -13,7 +13,9 @@ const scripts:Record<StoryKind,Segment[]>={
   rainbow:[
     {beat:'arrival',seconds:1.65},{beat:'welcome',seconds:1.85},{beat:'gathering',seconds:3.0},
     {beat:'restoring',seconds:4.5},{beat:'brightening',seconds:1.7},{beat:'celebrating',seconds:3.0}
-  ]
+  ],
+  friendship:[{beat:'arrival',seconds:1.8},{beat:'welcome',seconds:1.9},{beat:'familyGather',seconds:3.2},
+    {beat:'familyJoy',seconds:3.2},{beat:'celebrating',seconds:3.3}]
 };
 export class Cinematic {
   private index=0;

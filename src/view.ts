@@ -34,6 +34,7 @@ export class View {
   private first=true;
   private readonly picker=new T.Raycaster();
   private readonly tap=new T.Vector2();
+  private landscape:WorldId='jungle';
   private distance:CameraDistance='normal';
   private readonly heading=new FollowHeading();
   private readonly anchor=new T.Vector3();
@@ -176,7 +177,8 @@ export class View {
 
   setLandscape(world:WorldId,height:(point:Point)=>number) {
     this.ground=height;
-    const palette={jungle:[0xbfdcc7,0xc4ddaf,.015],beach:[0x9edce4,0xbce7e2,.010],island:[0xaedfef,0xc8e8df,.009]};
+    this.landscape=world;
+    const palette={jungle:[0xbfdcc7,0xc4ddaf,.015],beach:[0x9edce4,0xbce7e2,.010],island:[0xaedfef,0xc8e8df,.009],dinosaur:[0xb7e3dc,0xd7e7bc,.009]};
     const [sky,fog,density]=palette[world];
     this.scene.background=new T.Color(sky);
     this.scene.fog=new T.FogExp2(fog,density);
@@ -222,7 +224,7 @@ export class View {
     this.anchor.z+=(p.z-this.anchor.z)*blend;
     this.anchor.y+=(floor+Math.max(0,p.y-floor)*.23-this.anchor.y)*(this.first?1:1-Math.exp(-dt*5.5));
     this.body.set(p.x,p.y+height*.59,p.z);
-    const nominal=height*({close:3.10,normal:3.57,wide:4.24}[this.distance]+(portrait?-.14:0));
+    const nominal=height*({close:3.10,normal:3.57,wide:4.24}[this.distance]+(portrait?-.14:0)+(this.landscape==='dinosaur'?.49:0));
     const normalPitch=.43;
     this.orbit(yaw,normalPitch,nominal,height);
     const nominalClear=this.obstacles?.clearance(this.body,this.destination)??this.body.distanceTo(this.destination);
