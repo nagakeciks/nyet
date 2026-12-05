@@ -43,3 +43,10 @@ The model portraits and gait captures are under `test-results/dinosaur-models`, 
 - **PASS.** A browser running the actual 0.2.0 production worker upgraded to 0.3.0 with one automatic reload. The picker retained valid Jungle, Beach and Island progress and offered Dinosaur Land directly. All five models loaded in live play and Mother T. rex rendered at 2.42 units versus 1.28 for the baby. Brachy began following Nyet and stayed discovered when the game was reloaded at zero reunions.
 
 The live smoke proofs and screenshots are under `test-results/dinosaur-production`. The installed desktop screenshot and launch checks are under `test-results/dinosaur-install`.
+
+## Final picker update
+
+- **PASS.** The final layout keeps the four Download Adventure controls and the Back action visible in all ten checked landscape viewports, including 800 × 360 and 950 × 518. The portrait pause, offline rescue and paused-reunion worker tests passed again on build `d6a2975c184cc34c`.
+- **PASS.** The [picker follow-up](https://github.com/nagakeciks/nyet/commit/e2d54c15b4b585eea85cd7b1479670bf545a3d4a) deployed to the live `nyet` Worker under version `05a2612d-f106-43c5-98a7-50b2e060c7cc`. Both domains served this build and 23 byte-matched files each. The live browser upgraded from the initial 0.3.0 build with one automatic reload, retained the three previous-world saves, displayed all four download controls and restored Brachy after gameplay reload.
+
+The final picker and update evidence is under `test-results/dinosaur-picker-release` and `test-results/dinosaur-production-polish`.
