@@ -39,6 +39,14 @@ TypeScript, ESLint and 54 Vitest cases passed. The previous-world browser run pa
 
 The final production build fingerprint is `e1f017d702a0cd37`. Two production builds with the same release timestamp produced all 46 files byte for byte. Wrangler's dry run passed.
 
+## Production release — PASS
+
+GitHub `main` contains release commit `72c8e5987ff1fe507caa184a2a2ff75ed39a9538`. Cloudflare Worker `nyet` serves version 0.4.0 with deployment version `0dfe8caa-a2d4-4bb6-8021-7aa523a63e32`. The production site and Worker URL returned the expected page and 31 assets whose hashes matched the tested package.
+
+A Chromium session opened on production build `d6a2975c184cc34c` before deployment. It reloaded automatically once when 0.4.0 arrived, preserved the saved records for all four previous worlds and displayed all five cards. The same session entered Happy Playground, loaded only the on-foot Noah model, played and stopped the seesaw, and reopened the Playground on safe ground.
+
+[Production game](https://nyet.nagakeciks.my/) · [Worker](https://nyet.nagakeciks.workers.dev/) · [Release commit](https://github.com/nagakeciks/nyet/commit/72c8e5987ff1fe507caa184a2a2ff75ed39a9538)
+
 ## Evidence
 
-The final activity recordings, screenshots, Dinosaur Land campaign and landscape tests are stored under `test-results/playground-final`. The installed app and icon mask gallery are under `test-results/playground-brand-install`. Performance evidence is under `test-results/playground-performance`.
+The final activity recordings, screenshots, Dinosaur Land campaign and landscape tests are stored under `test-results/playground-final`. The installed app and icon mask gallery are under `test-results/playground-brand-install`. Production menu, five-world selector, seesaw and update traces are under `test-results/playground-production`. The activity coordination and world-switch evidence is under `test-results/playground-coordination`. Performance evidence is under `test-results/playground-performance`.
