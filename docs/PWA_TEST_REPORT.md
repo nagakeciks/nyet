@@ -45,3 +45,19 @@ The two-second samples used the same Windows host, render scale and visible ride
 - **PASS.** TypeScript, ESLint, the production build and all 44 Vitest tests. The 34 built files matched the checked release package byte for byte. Wrangler accepted its dry run.
 - **PASS.** All 35 applicable Playwright cases passed across the regression suite and final reruns. Twenty-five alternate-browser cases were skipped by design. The broad suite passed 34 cases. The full Jungle keyboard route reached the end and found the updated restart dialog. Its older expectation used the previous dialog title. The corrected full route and scoped restart passed on the exact release package at 61.9 FPS on that run.
 - **PASS.** The exact package passed seven focused PWA and recovery cases across Chromium and WebKit after the safe-area and request-pinning corrections. This package is NYET 0.2.0, build `a19f3b0f5ee6631c`.
+
+## Production release
+
+- **PASS.** Release commit [6572155](https://github.com/nagakeciks/nyet/commit/65721555cd9c963a85c6ab0169e99bc92c6a0c65) was pushed to `main` and deployed to the `nyet` Worker. Cloudflare deployment version `95a25dbd-8213-436b-afb7-27c6b7ff9927` serves NYET 0.2.0, build `a19f3b0f5ee6631c`.
+- **PASS.** Both production domains served the same release, the manifest, the service worker, version metadata and all 13 checked runtime assets. The checks included both GLBs, the app icons and the hashed entry assets. HTML, the manifest and service worker revalidated, version metadata used `no-store` and hashed assets were immutable. [Custom domain](https://nyet.nagakeciks.my/) · [Worker domain](https://nyet.nagakeciks.workers.dev/)
+- **PASS.** A clean browser profile opened the live picker with three Start Adventure actions. It entered Rainbow Island before playing Jungle or Beach, verified keyboard movement and Noah’s cycling animation, and reached Offline Ready for the Island while Jungle was still undownloaded.
+- **PASS.** A browser profile kept open on the previous live build staged this release while its original worker remained in control. After closing the old tab and reopening, the updated build retained one collected item in each world, recognized all three existing offline downloads and reopened Rainbow Island with networking disabled. The legacy cache retired without a manual clear.
+- **Legacy update behavior.** Players upgrading from the pre-0.2.0 worker may need to close all old NYET tabs or app windows once before reopening. The safe-point coordination verified above applies to updates from 0.2.0 onward.
+
+Public HTTP evidence is in `test-results/pwa-production-endpoints.json`. The fresh-start recording and screenshots are in `test-results/pwa-live-fresh`. Offline migration screenshots and the retained save counts are in `test-results/pwa-production-upgrade`.
+
+## Release files and visual evidence
+
+- Adventure availability, world switching, translations and picker styles are in `src/adventures.ts`, `src/game.ts`, `src/ui.ts`, `src/locale.ts` and `src/pwa.css`. Save migration and restart behavior are in `src/persistence.ts`.
+- The manifest uses root identity, start URL and scope, with standalone display and landscape orientation. `src/pwa.ts`, `scripts/offline.mjs`, `scripts/sw-runtime.js`, `public/_headers` and `vite.config.ts` handle installation state, update coordination and deployment caching.
+- Blender source and finished icon paths are listed in the [icon production guide](PWA_ICON_PRODUCTION.md). The browser screenshots include the the open world picker, icon masks, standalone relaunch, update overlay, three completion stars and offline live migration in the local checkout’s ignored test output folder. The [release diff](https://github.com/nagakeciks/nyet/commit/65721555cd9c963a85c6ab0169e99bc92c6a0c65) lists every modified file.
