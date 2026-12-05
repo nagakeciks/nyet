@@ -29,3 +29,17 @@ The warm browser samples ran on the same Windows host with WebKit Low quality an
 - **PASS.** A second real service worker waited while a reunion was paused. After resuming and completing the reunion, the update activated and restored the two reunions and the additional follower. See `test-results/dinosaur-reunion-update`.
 
 The model portraits and gait captures are under `test-results/dinosaur-models`, and the performance samples are under `test-results/dinosaur-performance`.
+
+## Regression and installation
+
+- **PASS.** All 35 existing browser cases are accounted for. The broad run passed 34 existing cases and skipped 25 browser alternatives by design. The full touchscreen Jungle run passed separately at 31.1 FPS on the preceding candidate. The broad run used an earlier version of the new offline test whose saved position was overwritten by a page-hide write. The corrected offline test passed separately on the same production package, alongside the campaign, responsive and paused-reunion update scenarios.
+- **PASS.** Banana Jungle, Sunny Beach and Rainbow Island each ran through the full story. The shared tests covered both touch schemes, camera, map, Noah, localization, old saves and the two-worker update across open tabs. The worker restored all four world records, including Dinosaur Land’s reunited and following states.
+- **PASS.** Chromium reported zero installability errors, installed NYET and launched Dinosaur Land in a standalone window. After closing and reopening the installed app, Continue Adventure reopened Dinosaur Land. WebKit also displayed the iPhone installation guide in emulation.
+
+## Production release
+
+- **PASS.** Release commit [8c4d8ef](https://github.com/nagakeciks/nyet/commit/8c4d8efa36226d767b0401efbc2bf6d321cbefec) was pushed to GitHub `main`. Cloudflare Worker version `3621328b-dd8c-4664-b050-4fc66a91f139` serves NYET 0.3.0, build `0ea0262c156df91d`.
+- **PASS.** Both domains returned the exact live build and 23 byte-matched files per domain, including the manifest, service worker, version metadata, existing Nyet icon, Dinosaur Land chunks and all five dinosaur GLBs. Version metadata used `no-store`, and the manifest and service worker had `no-cache` revalidation. [Custom domain](https://nyet.nagakeciks.my/) · [Worker domain](https://nyet.nagakeciks.workers.dev/)
+- **PASS.** A browser running the actual 0.2.0 production worker upgraded to 0.3.0 with one automatic reload. The picker retained valid Jungle, Beach and Island progress and offered Dinosaur Land directly. All five models loaded in live play and Mother T. rex rendered at 2.42 units versus 1.28 for the baby. Brachy began following Nyet and stayed discovered when the game was reloaded at zero reunions.
+
+The live smoke proofs and screenshots are under `test-results/dinosaur-production`. The installed desktop screenshot and launch checks are under `test-results/dinosaur-install`.
