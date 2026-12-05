@@ -4,7 +4,7 @@ import type { Footprint } from '../../dinosaur-rescue';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { contactShadow } from '../../character';
-import type { WorldId } from '../../adventures';
+import type { AdventureWorldId } from '../../adventures';
 import { distance, point } from '../../level';
 import type { Point } from '../../level';
 import type { CollisionMap } from '../../physics';
@@ -36,7 +36,7 @@ export class Noah {
   private steer=0;
   private posed=false;
 
-  constructor(model:GLTF,world:WorldId,private readonly map:CollisionMap) {
+  constructor(model:GLTF,world:AdventureWorldId,private readonly map:CollisionMap) {
     this.scene=clone(model.scene);
     this.clips=model.animations.map(({name,duration})=>({name,duration}));
     this.roaming=new Roaming(world,map);

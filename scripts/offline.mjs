@@ -11,6 +11,7 @@ const packageInfo=JSON.parse(await readFile(new URL('../package.json',import.met
 const template=await readFile(new URL('./sw-runtime.js',import.meta.url),'utf8');
 await rm(file('/.vite/manifest.json'));
 await rm(file('/icons/icon-master.png'),{force:true});
+await Promise.all(['/PWA.png','/Menu.png'].map(path=>rm(file(path),{force:true})));
 
 const files=(await readdir(output,{recursive:true,withFileTypes:true}))
   .filter(entry=>entry.isFile()&&!['_headers','sw.js','version.json'].includes(entry.name))
@@ -43,15 +44,17 @@ const graphAssets=(key,result=new Set(),visited=new Set())=>{
 const entry=Object.keys(graph).find(key=>graph[key].isEntry);
 if(!entry) throw new Error('No application entry in the build manifest');
 const shell=new Set(['/', '/version.json','/manifest.webmanifest','/favicon.ico',...graphAssets(entry),
-  ...files.filter(name=>name.startsWith('/icons/')||name.startsWith('/assets/worlds/'))]);
-const character=['/assets/models/monkey-draco.glb','/assets/characters/noah/Noah_Cycling_Mobile.glb'];
+  ...files.filter(name=>name.startsWith('/icons/')||name.startsWith('/assets/worlds/')||name.startsWith('/assets/brand/'))]);
+const character=['/assets/models/monkey-draco.glb'];
 const draco=files.filter(path=>/\/draco_(?:decoder|wasm_wrapper)(?:[.-][^/]+)+$/.test(path));
 for(const path of draco) shell.delete(path);
-const shared=[...character,...draco,...graphAssets('src/characters/noah/noah.ts')];
+const shared=[...character,...draco];
+const bike=['/assets/characters/noah/Noah_Cycling_Mobile.glb',...graphAssets('src/characters/noah/noah.ts')];
+const playground=['/assets/characters/noah/Noah_Playground.glb'];
 const dinosaurModels=['brachiosaurus.glb','stegosaurus.glb','triceratops.glb','Baby_T_Rex.glb','Mother_T_Rex.glb']
   .map(file=>'/assets/characters/dinosaurs/'+file);
-const worlds=Object.fromEntries(Object.entries({jungle:'world',beach:'beach-world',island:'island-world',dinosaur:'dinosaur-world'}).map(([id,chunk])=>[
-  id,[...new Set([...shared,...graphAssets('src/'+chunk+'.ts'),...(id==='dinosaur'?dinosaurModels:[])])].filter(path=>!shell.has(path))
+const worlds=Object.fromEntries(Object.entries({jungle:'world',beach:'beach-world',island:'island-world',dinosaur:'dinosaur-world',playground:'playground-world'}).map(([id,chunk])=>[
+  id,[...new Set([...shared,...graphAssets('src/'+chunk+'.ts'),...(id==='playground'?playground:bike),...(id==='dinosaur'?dinosaurModels:[])])].filter(path=>!shell.has(path))
 ]));
 for(const path of [...shell,...Object.values(worlds).flat()]) {
   if(!input.has(path)) throw new Error('Release asset is missing '+path);

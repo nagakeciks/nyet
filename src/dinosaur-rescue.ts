@@ -19,6 +19,7 @@ export interface BabyActor {
   bestGap:number;
   planIn:number;
   goal?:Point;
+  reunionSpot?:Point;
   path:Point[];
 }
 const turn=(current:number,target:number,dt:number)=>current+
@@ -74,6 +75,25 @@ export class DinosaurRescue {
     return {...baby.spec};
   }
 
+  private reunionDestination(baby:BabyActor,others:Footprint[]) {
+    const {family,slot}=baby.spec;
+    const {home,babyRadius}=families[family];
+    const assigned=familySpot(family,slot);
+    const clear=(p:Point)=>this.map.valid(p,babyRadius)&&footprints(p,babyRadius,others);
+    if(baby.reunionSpot&&clear(baby.reunionSpot)) return baby.reunionSpot;
+    if(clear(assigned)) {
+      baby.reunionSpot=assigned;
+      return assigned;
+    }
+
+    const radius=distance(home,assigned);
+    const heading=Math.atan2(assigned.x-home.x,assigned.z-home.z);
+    const alternatives=[.4,-.4,.7,-.7,1,-1,1.5,-1.5,2.2,-2.2,Math.PI].map(offset=>
+      point(home.x+Math.sin(heading+offset)*radius,home.z+Math.cos(heading+offset)*radius));
+    baby.reunionSpot=alternatives.find(clear);
+    return baby.reunionSpot;
+  }
+
   private breadcrumb(distanceBack:number) {
     let last=this.lastPlayer;
     for(let i=this.breadcrumbs.length-1;i>=0;i--) {
@@ -107,7 +127,7 @@ export class DinosaurRescue {
     if(result) {baby.path=result.points;baby.goal=target;}
   }
 
-  private move(baby:BabyActor,target:Point|undefined,dt:number,player:Point,bike?:Footprint) {
+  private move(baby:BabyActor,target:Point|undefined,dt:number,others:Footprint[]) {
     const r=families[baby.spec.family].babyRadius;
     if(target) this.route(baby,target,r,this.elapsed);
     else baby.path=[];
@@ -119,12 +139,10 @@ export class DinosaurRescue {
     const limit=baby.path.length>1?cruise:Math.min(cruise,Math.sqrt(15*Math.max(0,gap-.16)));
     baby.speed+=Math.max(-15*dt,Math.min(11*dt,limit-baby.speed));
     const stride=Math.min(gap,baby.speed*dt);
-    const others:Footprint[]=[{...player,radius:.62},
-      ...this.actors.filter(o=>o!==baby).map(o=>({...o.position,radius:families[o.spec.family].babyRadius*.96}))];
-    if(bike) others.push(bike);
     if(target) {
       const remaining=distance(baby.position,target);
-      baby.stuck=remaining<.43||remaining<baby.bestGap-.17?0:baby.stuck+dt;
+      const settled=baby.state!=='approaching-mother'&&remaining<.43;
+      baby.stuck=settled||remaining<baby.bestGap-.17?0:baby.stuck+dt;
       if(!baby.stuck||remaining>baby.bestGap+1.4) baby.bestGap=remaining;
       if(baby.stuck>1.2&&baby.stuck-dt<=1.2&&waypoint) {
         const yaw=Math.atan2(waypoint.x-baby.position.x,waypoint.z-baby.position.z);
@@ -136,9 +154,12 @@ export class DinosaurRescue {
         if(next) baby.path.unshift(next);
       }
       if(baby.stuck>6) {
-        const recovery=this.safeNear(target,baby,others);
-        if(baby.state==='approaching-mother'&&this.map.valid(target,r)&&footprints(target,r,others)) baby.position={...target};
-        else if(distance(recovery,baby.spec)>1||distance(target,baby.spec)<10) baby.position=recovery;
+        if(baby.state==='approaching-mother') {
+          if(this.map.valid(target,r)&&footprints(target,r,others)) baby.position={...target};
+        } else {
+          const recovery=this.safeNear(target,baby,others);
+          if(distance(recovery,baby.spec)>1||distance(target,baby.spec)<10) baby.position=recovery;
+        }
         baby.path=[];baby.goal=undefined;baby.stuck=0;baby.bestGap=Infinity;baby.speed=0;
         return 'waiting';
       }
@@ -198,15 +219,20 @@ export class DinosaurRescue {
         }
         continue;
       }
+      const others:Footprint[]=[{...player,radius:.62},
+        ...this.actors.filter(o=>o!==baby).map(o=>({...o.position,radius:families[o.spec.family].babyRadius*.96}))];
+      if(bike) others.push(bike);
       if(baby.state==='approaching-mother'||nearby===spec.family) {
-        const spot=familySpot(spec.family,spec.slot);
+        if(baby.state!=='approaching-mother') {
+          baby.stuck=0;baby.bestGap=Infinity;
+        }
         baby.state='approaching-mother';
         const homeGap=distance(baby.position,mother.home);
-        if(homeGap<=mother.motherRadius+mother.babyRadius+1.05) {
+        if(homeGap<=mother.motherRadius+mother.babyRadius+1.05&&footprints(baby.position,mother.babyRadius,others)) {
           baby.speed=0;baby.state='reunion';baby.clock=0;
           baby.facing=Math.atan2(mother.home.x-baby.position.x,mother.home.z-baby.position.z);
-        } else this.move(baby,spot,dt,player,bike);
-      } else baby.state=this.move(baby,target,dt,player,bike);
+        } else this.move(baby,this.reunionDestination(baby,others),dt,others);
+      } else baby.state=this.move(baby,target,dt,others);
     }
     for(let i=this.parade.length-1;i>=0;i--) if(this.parade[i].state==='reunited') this.parade.splice(i,1);
     return events;

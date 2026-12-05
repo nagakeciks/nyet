@@ -1,7 +1,7 @@
 import { dinosaurBikeStart, dinosaurStops } from '../../dinosaur-land';
 import type { Footprint } from '../../dinosaur-rescue';
 import { adventures } from '../../adventures';
-import type { WorldId } from '../../adventures';
+import type { AdventureWorldId } from '../../adventures';
 import { islandBikeStart, islandStops } from '../../island';
 import { distance } from '../../level';
 import type { Point,ZoneId } from '../../level';
@@ -13,14 +13,14 @@ import type { BikeLeg,BikePose } from './bike-path';
 
 type Waypoint=Point & {id:string;zone:ZoneId};
 const waypoints=(points:[ZoneId,number,number][]):Waypoint[]=>points.map(([zone,x,z],i)=>({id:zone+'-'+i,zone,x,z}));
-const destinations:Record<WorldId,Waypoint[]>={
+const destinations:Record<AdventureWorldId,Waypoint[]>={
   jungle:waypoints([['home',-61,46],['forest',-14,38],['forest',29,44],['mushroom',26,18],['mushroom',-15,19],
     ['garden',-68,-15],['garden',-44,-43],['village',29,-31],['village',60,-38]]),
   beach:waypoints([['arrival',-56,13],['cove',-48,-25],['cove',-24,-22],['coconut',-15,6],['coconut',5,11],
     ['crab',28,-17],['crab',45,-20],['sandcastle',62,-7],['sandcastle',69,0]]),
   island:waypoints(islandStops),dinosaur:waypoints(dinosaurStops)
 };
-const start:Record<WorldId,BikePose>={
+const start:Record<AdventureWorldId,BikePose>={
   jungle:{x:-75.58,z:40.72,heading:1.52},
   beach:{x:-65.1,z:19.05,heading:1.85},
   island:islandBikeStart,dinosaur:dinosaurBikeStart
@@ -54,7 +54,7 @@ export class Roaming {
   private waitForPlayer?:Point;
   private waitForWildlife=false;
 
-  constructor(world:WorldId,private readonly map:CollisionMap,seed=Math.floor(Math.random()*0x100000000)) {
+  constructor(world:AdventureWorldId,private readonly map:CollisionMap,seed=Math.floor(Math.random()*0x100000000)) {
     this.pose={...start[world]};
     this.goal=adventures[world].destination;
     this.options=destinations[world];

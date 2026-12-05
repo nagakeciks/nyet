@@ -2,6 +2,8 @@
 
 ## Architecture
 
+- `playground-layout.ts` defines the free-play park and its equipment anchors. `playground-play.ts` owns coordinated movement and dismounting. `playground-rig.ts` aligns the Nyet and Noah limbs. Keep visual equipment poses separate from validated ground positions and hold updates across active rides.
+
 - `dinosaur-land.ts` defines the five regions, family IDs, rescue anchors and shared collision data. `dinosaur-rescue.ts` owns follower state and reunion commits. `dinosaur-models.ts` shares five GLBs across twelve rigs. Keep the existing save and PWA interfaces when evolving the world.
 
 - `island.ts` defines colour zones, stripe IDs, protected terrain and Noah destinations. `island-world.ts` draws the scenery and restoration state.
@@ -19,7 +21,7 @@ Keep TypeScript strict and use seeded procedural scenery. Put level changes into
 
 ## Assets and release
 
-Keep original models intact. Bundle the authorized Draco runtime at `public/assets/models/monkey-draco.glb` and keep its decoder local. Bundle the authorized Noah runtime GLB at `public/assets/characters/noah/Noah_Cycling_Mobile.glb`. Keep Noah off narrow routes and give him a validated footprint independent of player collisions. Confirm permission before committing or publishing the GLB or other private assets. Preserve existing Git changes and credentials. Use focused commits, avoid force pushes and publish only to the authorized GitHub repository and Cloudflare Worker.
+Keep original models intact. Keep the approved `public/PWA.png` and `public/Menu.png` source images intact and publish their production derivatives. Bundle the authorized Draco runtime at `public/assets/models/monkey-draco.glb` and keep its decoder local. Bundle the authorized Noah runtime GLB at `public/assets/characters/noah/Noah_Cycling_Mobile.glb`. Keep Noah off narrow routes and give him a validated footprint independent of player collisions. Confirm permission before committing or publishing the GLB or other private assets. Preserve existing Git changes and credentials. Use focused commits, avoid force pushes and publish only to the authorized GitHub repository and Cloudflare Worker.
 
 For deployment, test the production build, check Wrangler account identity, run a dry run and verify the deployed page and asset URLs. Do not write credentials into the repository.
 

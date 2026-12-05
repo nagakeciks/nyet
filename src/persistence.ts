@@ -67,7 +67,7 @@ export class SaveSystem {
     const checkpoint=raw.checkpoint&&zones.has(raw.checkpoint)?raw.checkpoint:null;
     const fallback=definition.zones.find(zone=>zone.id===checkpoint)?.checkpoint??definition.spawn;
     const position=raw.position&&this.valid(raw.position,world)?raw.position:fallback;
-    const full=collected.length===definition.items.length;
+    const full=definition.mode==='adventure'&&collected.length===definition.items.length;
     const discovered=world==='dinosaur'&&Array.isArray(raw.discoveredBabies)?raw.discoveredBabies.filter(id=>babyIds.has(id)):[];
     return {version:1,position:{x:position.x,z:position.z},checkpoint,visited,collected,
       ...(world==='dinosaur'?{discoveredBabies:[...new Set([...discovered,...collected])]}:{}),
@@ -85,7 +85,7 @@ export class SaveSystem {
         for(const world of worldIds) {
           const progress=this.validate(raw.worlds?.[world]??null,world);
           if(progress) data.worlds[world]=progress;
-          if(progress?.storyComplete||raw.completed?.[world]===true) data.completed[world]=true;
+          if(adventures[world].mode==='adventure'&&(progress?.storyComplete||raw.completed?.[world]===true)) data.completed[world]=true;
         }
         data.runs=Object.fromEntries(worldIds.flatMap(id=>typeof raw.runs?.[id]==='string'?[[id,raw.runs[id]]]:[]));
         if(isWorld(raw.lastWorld)&&released(raw.lastWorld)) data.lastWorld=raw.lastWorld;
@@ -158,7 +158,7 @@ export class SaveSystem {
     if(world==='dinosaur') data.worlds[world]!.discoveredBabies=[...new Set([
       ...(saved?.discoveredBabies??[]),...(progress.discoveredBabies??[]).filter(id=>babyIds.has(id)),...collected
     ])];
-    if(storyComplete&&collected.length===adventures[world].items.length) data.completed[world]=true;
+    if(adventures[world].mode==='adventure'&&storyComplete&&collected.length===adventures[world].items.length) data.completed[world]=true;
     return this.flush(data);
   }
 
@@ -216,7 +216,7 @@ export class Adventure {
   }
   get remaining() { return this.definition.items.length-this.ids.size; }
   win() {
-    if (this.remaining!==0 || this.progress.storyComplete) return false;
+    if (this.definition.mode!=='adventure' || this.remaining!==0 || this.progress.storyComplete) return false;
     this.progress.victory=true;
     this.progress.storyComplete=true;
     return true;

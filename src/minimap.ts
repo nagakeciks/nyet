@@ -1,5 +1,7 @@
 import { babies, dinosaurFamilies, dinosaurPools, families } from './dinosaur-land';
 import { dinosaurSilhouette } from './dinosaur-icons';
+import { activities, equipment, equipmentGlyph } from './playground-layout';
+import type { Activity } from './playground-layout';
 import { boardwalk, shoreline, tidePools } from './beach';
 import { bridges, pond, waterfall } from './level';
 import { bridgePools, islandLagoon, rainbowBridges, stripeById, stripes } from './island';
@@ -28,6 +30,14 @@ const isBeach=(world:WorldDefinition)=>world.id==='beach';
 
 function markup(world:WorldDefinition,map:CollisionMap) {
   const {x,z}=map.bounds;
+  if(world.mode==='free-play') {
+    const trails=world.zones.flatMap(zone=>[zone.path,zone.detour]).map(line=>'<polyline class="map-path" points="'+path(line)+'"/>').join('');
+    const marks=activities.map(id=>'<g class="play-map-mark" data-activity="'+id+'" transform="'+translate(equipment[id])+
+      '"><circle r="2.8"/><path transform="translate(-2.2 -2.2) scale(.19)" d="'+equipmentGlyph[id]+'"/></g>').join('');
+    return rect({x:0,z:0},x,z,'map-land')+trails+marks+
+      '<g class="map-objective" visibility="hidden"/><g class="map-rider play-noah" visibility="hidden"><circle r="1.62"/></g>'+
+      '<g class="map-player">'+arrow+'</g>';
+  }
   const beach=isBeach(world);
   const island=world.id==='island',dinosaur=world.id==='dinosaur';
   const pools=dinosaur?dinosaurPools:island?[islandLagoon,...bridgePools]:[pond,waterfall,...tidePools];
@@ -160,7 +170,7 @@ export class AdventureMap {
     this.title.textContent=this.t(this.world.title);
     this.trailText.textContent=this.t(this.world.id==='dinosaur'?'dinoLegend':'mapTrail');
     this.destination.textContent=this.t(adventureText[this.world.id].goal);
-    this.destination.hidden=this.world.id==='dinosaur'&&Number(this.total.dataset.remaining??this.world.items.length)>0;
+    this.destination.hidden=this.world.mode==='free-play'||this.world.id==='dinosaur'&&Number(this.total.dataset.remaining??this.world.items.length)>0;
     this.riderText.textContent=this.t('mapRider');
     this.active?.art.querySelectorAll<SVGTextElement>('[data-zone]').forEach(label=>{
       label.textContent=this.t(label.dataset.zone as TextKey);
@@ -170,6 +180,11 @@ export class AdventureMap {
 
   setRemaining(count:number) {
     if(!this.world) return;
+    if(this.world.mode==='free-play') {
+      this.total.textContent=this.t('chooseActivity');
+      this.destination.hidden=true;
+      return;
+    }
     this.total.dataset.remaining=String(count);
     this.total.textContent=this.t(this.world.id==='dinosaur'&&count===0?'dinoAchievement':adventureText[this.world.id].remaining,{count});
     this.destination.hidden=this.world.id==='dinosaur'&&count>0;
@@ -199,6 +214,11 @@ export class AdventureMap {
       marker.toggleAttribute('data-target',ids.some(id=>discovered.has(id)&&!reunited.has(id)));
       marker.querySelector('text')!.textContent=count>0?String(count):'';
     }
+  }
+
+  activity(selected?:Activity) {
+    this.active?.art.querySelectorAll<SVGGElement>('[data-activity]').forEach(marker=>
+      marker.toggleAttribute('data-selected',marker.dataset.activity===selected));
   }
 
   update(position:Point,yaw:number,noah?:Point) {

@@ -11,6 +11,15 @@
   Cache-Control: no-cache
 /version.json
   Cache-Control: no-store
+/favicon.ico
+  Cache-Control: public, max-age=0, must-revalidate
+/icons/*
+  Cache-Control: public, max-age=0, must-revalidate
+/assets/brand/*
+  Cache-Control: public, max-age=0, must-revalidate
+/assets/characters/noah/Noah_Playground.glb
+  Content-Type: model/gltf-binary
+  Cache-Control: public, max-age=0, must-revalidate
 /assets/models/monkey-draco.glb
   Content-Type: model/gltf-binary
   Cache-Control: public, max-age=0, must-revalidate

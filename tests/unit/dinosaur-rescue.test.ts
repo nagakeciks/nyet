@@ -73,6 +73,22 @@ describe('Dinosaur Land',()=>{
     expect(state.active).toHaveLength(0);
   });
 
+  it('reunites the second T. rex when Nyet blocks its final steps to the usual spot',()=>{
+    const player=familySpot('trex',0);
+    const {home,babyRadius}=families.trex;
+    const state=new DinosaurRescue(map,player,['trex-1'],['trex-2']);
+    const [baby]=state.active;
+    const beyond=1+.30/distance(home,player);
+    baby.position=point(home.x+(player.x-home.x)*beyond,home.z+(player.z-home.z)*beyond);
+    const awards:string[]=[];
+    for(let i=0;i<16*32;i++) {
+      for(const event of state.step(1/32,player)) if(event.kind==='reunited') awards.push(event.baby.id);
+    }
+    expect(awards).toEqual(['trex-1']);
+    expect(map.valid(baby.position,babyRadius)).toBe(true);
+    expect(distance(baby.position,player)).toBeGreaterThanOrEqual(babyRadius+.62);
+  });
+
   it('keeps the rescue pending when the parade visits an unrelated mother',()=>{
     const player=arrival.triceratops;
     const state=new DinosaurRescue(map,player,['trex-1'],[]);

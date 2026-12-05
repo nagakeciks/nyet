@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { open, snapshot, touch } from './driver';
 
-test('fits four adventures and the rescue HUD on ten landscape sizes and freezes the parade in portrait',async({browser,browserName,baseURL},info)=>{
+test('fits five worlds and the rescue HUD on ten landscape sizes and freezes the parade in portrait',async({browser,browserName,baseURL},info)=>{
   test.skip(browserName!=='chromium','The mobile touch checks use native DevTools input.');
   const sizes=[[667,375],[800,360],[844,390],[926,428],[932,430],[950,518],[1024,768],[1180,820],[1366,768],[1920,1080]];
   const context=await browser.newContext({baseURL,viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1});
@@ -17,7 +17,7 @@ test('fits four adventures and the rescue HUD on ten landscape sizes and freezes
     await open(page);
     await expect(page.locator('#edition')).toHaveText('Game menu available offline',{timeout:45000});
     await page.getByRole('button',{name:'Choose Adventure',exact:true}).tap();
-    await expect(page.locator('.world-grid .download-action')).toHaveCount(4);
+    await expect(page.locator('.world-grid .download-action')).toHaveCount(5);
     for(const [width,height] of sizes) {
       await page.setViewportSize({width,height});
       const fits=await page.locator('.world-card, [data-act="back"]').evaluateAll(elements=>elements.every(e=>{

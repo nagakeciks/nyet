@@ -7,6 +7,7 @@ import { RigAnimation, supplied } from './animation';
 import type { StoryPose } from './animation';
 import type { Point } from './level';
 import type { PlayerMotion } from './physics';
+import { PlaygroundRig } from './playground-rig';
 import { StoryGrip } from './story-props';
 import type { StoryProp } from './story-props';
 
@@ -88,6 +89,7 @@ export class Character {
   readonly height=rigHeight;
   readonly animation:RigAnimation;
   readonly clips:{name:string;duration:number}[];
+  readonly playgroundRig?:PlaygroundRig;
   private readonly data:Template;
   private readonly shadow=contactShadow();
   private readonly limb?:T.Object3D;
@@ -124,6 +126,7 @@ export class Character {
     this.root.add(this.visual,this.shadow);
     this.limb=this.rig.getObjectByName('mixamorigLeftLeg');
     this.clips=model.animations.map(clip=>({name:clip.name,duration:clip.duration}));
+    if(colour===undefined) this.playgroundRig=new PlaygroundRig(this.root,this.visual);
     this.animation=new RigAnimation(this.rig,model.animations);
     this.grip=new StoryGrip(this.rig);
     if(colour!==undefined) this.makeScarf(colour);
@@ -169,6 +172,8 @@ export class Character {
     const speed=menu?0:Math.hypot(m.velocity.x,m.velocity.z);
     this.animation.update(speed,!menu&&(!m.grounded||m.landed>.025),celebrating,dt);
   }
+
+  alignGroundShadow(floor:number) {this.shadow.position.y=floor-this.root.position.y+.035;}
 
   dispose() {
     this.animation.dispose();

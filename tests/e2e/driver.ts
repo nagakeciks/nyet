@@ -21,7 +21,7 @@ export async function snapshot(page:Page):Promise<Snapshot> {
 }
 export async function open(page:Page) {
   await page.goto('/?qa');
-  await expect(page.getByRole('heading',{name:'Monkey’s Little Adventure'})).toBeVisible({timeout:45_000});
+  await expect(page.getByRole('heading',{name:"Nyet's Little Adventure"})).toBeVisible({timeout:45_000});
 }
 export async function chooseWorld(page:Page,id:Snapshot['world']) {
   await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();

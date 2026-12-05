@@ -1,6 +1,9 @@
 import * as T from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { adventures, adventureZone, isWorld, released, worldIds } from './adventures';
+import { activities } from './playground-layout';
+import type { Activity } from './playground-layout';
+import type { PlaygroundWorld } from './playground-world';
 import type { WorldId } from './adventures';
 import { Audio } from './audio';
 import { Character, loadMonkey } from './character';
@@ -34,7 +37,7 @@ import type { AppStatus, Pwa, UpdateRestore } from './pwa';
 
 function storage() { try {return window.localStorage;} catch {return null;} }
 export class Game {
-  private readonly maps={jungle:adventures.jungle.collision(),beach:adventures.beach.collision(),island:adventures.island.collision(),dinosaur:adventures.dinosaur.collision()};
+  private readonly maps={jungle:adventures.jungle.collision(),beach:adventures.beach.collision(),island:adventures.island.collision(),dinosaur:adventures.dinosaur.collision(),playground:adventures.playground.collision()};
   private worldId:WorldId='jungle';
   private get definition() { return adventures[this.worldId]; }
   private get map() { return this.maps[this.worldId]; }
@@ -53,6 +56,8 @@ export class Game {
   private view?:View;
   private world?:Environment;
   private dinosaur?:DinosaurWorld;
+  private playground?:PlaygroundWorld;
+  private playCamera=false;
   private rescue?:DinosaurRescue;
   private character?:Character;
   private model?:GLTF;
@@ -111,7 +116,7 @@ export class Game {
     window.addEventListener('pagehide',event=>{
       this.cancelAutomation(true);
       this.persist();
-      if(!event.persisted) {this.noahOwner=undefined;this.noah?.dispose();this.dinosaur?.dispose();cancelAnimationFrame(this.loop);this.view?.dispose();}
+      if(!event.persisted) {this.noahOwner=undefined;this.noah?.dispose();this.dinosaur?.dispose();this.playground?.dispose();cancelAnimationFrame(this.loop);this.view?.dispose();}
     });
     this.ui.canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault();this.persist();this.fail('contextError');
@@ -123,6 +128,10 @@ export class Game {
         screen:this.state,collected:[...this.adventure.ids],checkpoints:[...this.adventure.progress.visited],
         dinosaurs:this.rescue?.actors.map(baby=>({id:baby.spec.id,family:baby.spec.family,position:point(baby.position.x,baby.position.z),
           state:baby.state,speed:baby.speed}))??[],dinosaurModels:this.dinosaur?.models.clips??[],
+        playground:this.playground?{activity:this.playground.play.selected??null,phase:this.playground.play.phase,time:this.playground.play.time,
+          elapsed:this.playground.play.elapsed,angles:this.playground.play.angles,poses:this.playground.play.poses,
+          slides:[...this.playground.play.slides],noah:this.playground.play.noahPosition,clip:this.playground.noah.clip,
+          clips:this.playground.noah.clips}:null,
         actualMonkey:!!this.character,victory:this.adventure.progress.storyComplete===true,
         orientationBlocked:this.orientationBlocked,mapOpen:this.mapOpen,noah:this.noah?.stats,story:this.cinematic?.beat??null,storyTime:this.cinematic?.elapsed??0,
         cast:this.storyScene?.clips??[],props:this.storyScene?.heldProps??[],available:worldIds.filter(released),updateHeld:this.updateHeld,
@@ -170,7 +179,7 @@ export class Game {
 
   appStatus(status:AppStatus) { this.ui.appStatus(status); }
   atUpdatePoint() {
-    return !this.updateHeld&&!this.settingWorld&&!this.mapOpen&&!this.orientationBlocked&&!this.rescue?.busy&&
+    return !this.updateHeld&&!this.settingWorld&&!this.mapOpen&&!this.orientationBlocked&&!this.rescue?.busy&&!this.playground?.play.busy&&
       ['menu','worlds','pause','victory'].includes(this.state);
   }
   async prepareForUpdate(build:string) {
@@ -218,10 +227,12 @@ export class Game {
       this.ui.loading(.92);
       if(!this.world||this.worldId!==id) {
         const dinosaur=id==='dinosaur'?await (await import('./dinosaur-world')).DinosaurWorld.load():undefined;
-        const next=dinosaur??(id==='island'?new (await import('./island-world')).IslandWorld():
+        const playground=id==='playground'?await (await import('./playground-world')).PlaygroundWorld.load(this.maps.playground,this.character):undefined;
+        const next=playground??dinosaur??(id==='island'?new (await import('./island-world')).IslandWorld():
           id==='beach'?new (await import('./beach-world')).BeachWorld():new (await import('./world')).World());
         this.dinosaur?.dispose();
         this.dinosaur=dinosaur;
+        this.playground?.dispose();this.playground=playground;this.playCamera=false;
         this.rescue=undefined;
         this.storyScene?.dispose();
         this.noah?.dispose();
@@ -233,8 +244,10 @@ export class Game {
         this.player=new PlayerMotion(this.map);
         this.ui.adventureMap.setWorld(this.definition,this.map);
         this.nav=undefined;
-        this.storyScene=new StoryScene(this.definition,this.model,this.character,this.map.height,p=>this.map.valid(p));
-        this.view.scene.add(next.root,this.storyScene.root);
+        this.storyScene=this.definition.mode==='adventure'?
+          new StoryScene(this.definition,this.model,this.character,this.map.height,p=>this.map.valid(p)):undefined;
+        this.view.scene.add(next.root);
+        if(this.storyScene) this.view.scene.add(this.storyScene.root);
         this.view.setObstructions(next.cameraObstacles);
         this.view.setLandscape(id,this.map.height);
       }
@@ -253,7 +266,7 @@ export class Game {
 
   private setupNoah() {
     const owner=this.world,id=this.worldId,map=this.map;
-    if(!owner||this.noahOwner===owner) return;
+    if(!owner||id==='playground'||this.noahOwner===owner) return;
     this.noahOwner=owner;
     void import('./characters/noah/noah').then(async ({loadNoah,Noah})=>{
       const model=await loadNoah();
@@ -296,6 +309,8 @@ export class Game {
     this.ui.adventureMap.sync(this.adventure.ids);
     this.syncRainbow();
     this.player.setPosition(progress.position);
+    this.playground?.reset();this.playCamera=false;
+    this.syncPlayground();
     if(this.dinosaur) {
       this.rescue=new DinosaurRescue(this.map,this.player.position,progress.discoveredBabies??[],progress.collected);
       this.syncRescue();
@@ -315,7 +330,7 @@ export class Game {
     if(!this.canMove()||document.hidden||!this.character||!this.view) return;
     const p=this.player.position,floor=this.map.height(p);
     this.character.update(this.player,floor,0,false,false);
-    this.ui.adventureMap.update(p,this.player.facing,this.noah?.position);
+    this.ui.adventureMap.update(p,this.player.facing,this.playground?.play.noahPosition??this.noah?.position);
     this.view.frame(p,floor,0,false,this.character.height,this.player.facing);
   }
 
@@ -373,7 +388,7 @@ export class Game {
         this.cinematic=undefined;this.storyScene?.restore();this.view?.resumeAt(this.gameplayYaw);
         this.ui.clearToast();this.show('game');this.frameGameplayEntry();break;
       case 'menu':
-        this.persist();this.cinematic=undefined;this.storyScene?.restore();
+        this.persist();this.playground?.reset();this.playCamera=false;this.cinematic=undefined;this.storyScene?.restore();
         this.player.setPosition(this.definition.spawn);this.view?.snap();
         this.panelReturn='menu';this.screenBeforeConfirm='menu';this.refreshWorlds();this.show('menu');
         break;
@@ -398,6 +413,12 @@ export class Game {
       case 'back':
         this.show(this.state==='confirm'?this.screenBeforeConfirm:this.state==='worlds'?this.mapReturn:this.state==='install'?this.installReturn:this.panelReturn);break;
       case 'hint': this.showHint();break;
+      case 'stopPlaying': this.playground?.play.stopForManual();this.syncPlayground();break;
+      case 'playAgain': {
+        const again=this.playground?.play.last;
+        if(again) this.selectActivity(again);
+        break;
+      }
       case 'recenter': this.view?.recenter();break;
       case 'stopMotion': this.cancelAutomation(true);break;
       case 'startStory':
@@ -453,7 +474,18 @@ export class Game {
     this.ui.automatic(false);
   }
   private selectDestination(x:number,y:number) {
-    if(!this.settings.tapMove||!this.world||!this.view) return;
+    if(!this.world||!this.view) return;
+    if(this.playground) {
+      const hits=[...this.playground.hits.values()];
+      const hit=this.view.pickGroup(x,y,this.world.terrain,hits);
+      if(hit) {
+        const selected=activities.find(id=>this.playground?.hits.get(id)===hit);
+        if(selected) this.selectActivity(selected);
+        return;
+      }
+      if(this.playground.play.busy) return;
+    }
+    if(!this.settings.tapMove) return;
     const items=[...this.world.collectibles.values()].filter(item=>item.visible);
     const selected=this.view.pick(x,y,this.world.terrain,items);
     this.cancelAutomation();
@@ -471,6 +503,7 @@ export class Game {
   private showHint() {
     if(!this.canMove()) return;
     const copy=adventureText[this.worldId];
+    if(this.playground) {this.ui.toast('chooseActivity');return;}
     if(this.adventure.progress.storyComplete) {this.ui.toast(copy.done);return;}
     this.nav??=new Navigation(p=>this.map.valid(p));
     const follower=this.rescue?.active[0];
@@ -534,7 +567,7 @@ export class Game {
     this.persist();
   }
   private startStory() {
-    if(!this.storyScene) return;
+    if(!this.storyScene||this.definition.mode!=='adventure') return;
     if(this.state!=='victory') this.gameplayYaw=this.view?.yaw??0;
     this.storyScene.begin(this.player.position);
     this.cinematic=new Cinematic(this.definition.ending);
@@ -548,9 +581,41 @@ export class Game {
     this.audio.cue('victory');
     this.refreshWorlds();this.ui.burst();this.show('victory');
   }
+  private selectActivity(id:Activity) {
+    if(!this.canMove()||!this.playground) return;
+    this.cancelAutomation(true);
+    if(this.playground.play.choose(id,this.player)) this.audio.cue('click');
+    else this.ui.toast('blockedDestination');
+    this.syncPlayground();
+  }
+
+  private syncPlayground() {
+    const play=this.playground?.play;
+    this.ui.playgroundStatus(play?.selected,play?.phase,play?.last);
+    this.ui.adventureMap.activity(play?.selected);
+  }
+
   private step(dt:number) {
     this.activeTime+=dt;
     const input=this.input.sample();
+    const play=this.playground?.play;
+    if(play?.busy) {
+      this.view?.manualControl(input.manual);
+      if(input.manual||input.jump) play.stopForManual();
+      if(play.busy) {
+        const phase=play.phase;
+        this.cameraTravel=false;
+        this.movementSource='none';
+        this.playground?.step(dt,this.player);
+        if(phase!==play.phase) {
+          if(play.phase==='play'||play.phase==='climb') this.audio.cue('zone');
+          if(!play.busy) this.persist();
+          this.syncPlayground();
+        }
+        return;
+      }
+      this.syncPlayground();
+    }
     if(input.manual) this.cancelAutomation();
     this.view?.manualControl(input.manual||!this.player.grounded);
     const manual=this.movementFrame.world(input.move,this.view?.yaw??0);
@@ -565,6 +630,7 @@ export class Game {
     if(effect.jumped) this.audio.cue('jump');
     if(effect.landed) this.audio.cue('land');
     const p=this.player.position;
+    if(play) {play.idle(dt,p);return;}
     const copy=adventureText[this.worldId];
     this.stepRescue(dt,p);
     for(const item of this.adventure.collectNear(p)) {
@@ -622,7 +688,7 @@ export class Game {
     const p=this.player.position;
     if(this.state==='game') {
       this.noah?.update(dt,p,true,this.rescue?.obstacles);
-      this.ui.adventureMap.update(p,this.player.facing,this.noah?.position);
+      this.ui.adventureMap.update(p,this.player.facing,this.playground?.play.noahPosition??this.noah?.position);
     } else if(this.noah&&this.state!=='pause') this.noah.scene.visible=false;
     this.world.update(this.time,p,this.adventure.ids,this.view.low);
     if(this.destinationRing) {
@@ -658,7 +724,15 @@ export class Game {
     const animationDt=running?dt:0;
     if(this.dinosaur&&this.rescue) this.dinosaur.models.frame(this.rescue,p,this.map.height,animationDt,this.view.low);
     const floor=this.map.height(p);
-    this.character.update(this.player,floor,animationDt,menu,this.time<this.celebrationUntil);
+    const activity=this.playground;
+    const placed=activity?.renderRide(this.state==='game'?dt:0);
+    if(!placed) this.character.update(this.player,floor,animationDt,menu,this.time<this.celebrationUntil||(activity?.play.happy??0)>0);
+    if(activity?.cameraActive&&!menu) {
+      this.playCamera=true;
+      this.view.cinematic(activity.eye,activity.focus,this.state==='game'?dt:0,false);
+      return;
+    }
+    if(this.playCamera) {this.playCamera=false;this.view.manualControl(false);}
     this.storyScene?.inactive(animationDt,this.adventure.progress.storyComplete===true,distance(p,this.definition.destination)<38);
     const {facing,velocity,grounded}=this.player;
     const speed=Math.hypot(velocity.x,velocity.z);

@@ -1,6 +1,6 @@
-# NYET — Monkey’s Little Adventure
+# Nyet's Little Adventure
 
-NYET is a gentle 3D adventure game for children ages 4–10. Explore Banana Jungle and share a picnic, gather coconuts for a sandcastle in Sunny Beach, recover the colours of Rainbow Island or guide eight baby dinosaurs home in Dinosaur Land. All four adventures are available immediately. Jumping is optional. Look for Noah riding his tricycle between regions.
+Nyet's Little Adventure is a gentle 3D adventure game for children ages 4–10. Explore Banana Jungle and share a picnic, gather coconuts for a sandcastle in Sunny Beach, recover the colours of Rainbow Island or guide eight baby dinosaurs home in Dinosaur Land. Happy Playground adds a slide, seesaw and double swing for free play with Noah. All five worlds are available immediately and jumping is optional. Noah rides his tricycle in the four story worlds and walks in the playground.
 
 ## Play
 
@@ -9,7 +9,7 @@ NYET is a gentle 3D adventure game for children ages 4–10. Explore Banana Jung
 - **Tap or click** on reachable ground or a collectible to follow a safe path. Manual movement takes over immediately.
 - **Camera** uses Hybrid Smart Follow by default. It may turn during a tap route. Manual motion holds the current view, and Fixed Follow lets you steer the view yourself. Drag horizontally while stationary or use the recenter icon.
 - **Adventure map** opens from the mini-map beneath the upper-right controls. It shows the trails, remaining collectibles or dinosaur families, Noah and the story destination. Open it to pause play while you look around the map.
-- **Hints and saves** use the question-mark button to highlight a collectible, missing baby or family destination on the map, and use per-world checkpoints. Continue Adventure restores the last world. Choose Adventure shows all four worlds and their independent progress. The first run also migrates existing Jungle saves.
+- **Hints and saves** use the question-mark button to highlight a collectible, missing baby or family destination on the map, and use per-world checkpoints. Continue Adventure restores the last world. Choose Adventure shows all five worlds and their independent progress. The first run also migrates existing Jungle saves.
 
 ## Development
 
@@ -38,4 +38,4 @@ Download Adventure on a world card to prepare offline play. **Offline Ready** co
 
 Wrangler serves `dist` through the existing `nyet` Worker. Verify the active account with `npx wrangler whoami`, run the validation commands and check `npx wrangler deploy --dry-run` before publishing. Then verify the page and assets at [the live game](https://nyet.nagakeciks.workers.dev/).
 
-[Dinosaur Land](docs/DINOSAUR_LAND.md) · [Dinosaur Land validation](docs/DINOSAUR_TEST_REPORT.md) · [Open adventure selection](docs/OPEN_ADVENTURE_SELECTION.md) · [PWA architecture](docs/PWA_ARCHITECTURE.md) · [PWA test report](docs/PWA_TEST_REPORT.md) · [Rainbow Island](docs/RAINBOW_ISLAND.md) · [World 3 validation](docs/WORLD3_PROGRESS.md) · [Adventure refinement report](docs/ADVENTURE_REFINEMENT_REPORT.md) · [Noah release report](docs/GAMEPLAY_STABILIZATION_REPORT.md) · [Expansion report](docs/ADVENTURE_EXPANSION_REPORT.md) · [Character animations](docs/CHARACTER_ANIMATIONS.md) · [Camera](docs/CAMERA_SYSTEM.md) · [World progression](docs/WORLD_PROGRESSION.md) · [Landscape play](docs/ORIENTATION_SYSTEM.md)
+[Happy Playground](docs/HAPPY_PLAYGROUND.md) · [Rebranding and validation report](docs/PLAYGROUND_RELEASE_REPORT.md) · [Brand artwork](docs/NYET_BRAND_ARTWORK.md) · [Dinosaur Land](docs/DINOSAUR_LAND.md) · [Dinosaur Land validation](docs/DINOSAUR_TEST_REPORT.md) · [Open adventure selection](docs/OPEN_ADVENTURE_SELECTION.md) · [PWA architecture](docs/PWA_ARCHITECTURE.md) · [PWA test report](docs/PWA_TEST_REPORT.md) · [Rainbow Island](docs/RAINBOW_ISLAND.md) · [World 3 validation](docs/WORLD3_PROGRESS.md) · [Adventure refinement report](docs/ADVENTURE_REFINEMENT_REPORT.md) · [Noah release report](docs/GAMEPLAY_STABILIZATION_REPORT.md) · [Expansion report](docs/ADVENTURE_EXPANSION_REPORT.md) · [Character animations](docs/CHARACTER_ANIMATIONS.md) · [Camera](docs/CAMERA_SYSTEM.md) · [World progression](docs/WORLD_PROGRESSION.md) · [Landscape play](docs/ORIENTATION_SYSTEM.md)

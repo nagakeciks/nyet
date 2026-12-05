@@ -1,5 +1,7 @@
 import { dinosaurFamilies, families } from './dinosaur-land';
 import { dinosaurIcon } from './dinosaur-icons';
+import type { Activity } from './playground-layout';
+import type { ActivityPhase } from './playground-play';
 import type { ZoneId } from './level';
 import { AdventureMap } from './minimap';
 import { adventures } from './adventures';
@@ -43,6 +45,9 @@ export class UI {
   private restored=false;
   private dinoIds:ReadonlySet<string>=new Set();
   private following=0;
+  private playSelection?:Activity;
+  private playPhase?:ActivityPhase;
+  private playPrevious?:Activity;
   private storyBeat?:Beat;
   private interaction?:TextKey;
   private focusBeforeRotation?:HTMLElement;
@@ -53,7 +58,7 @@ export class UI {
       <canvas id="world" aria-label="Banana Jungle"></canvas>
       <div id="shade" aria-hidden="true"></div>
       <header class="masthead" id="masthead">
-        <div class="wordmark"><img class="brand-icon" src="/icons/favicon-32.png" alt="" width="45" height="45"> NYET</div>
+        <div class="wordmark"><img class="brand-icon" src="/icons/favicon-32.png" alt="" width="45" height="45"> Nyet</div>
         <button class="icon-button" data-act="sound" id="menu-sound"></button>
       </header>
       <section id="panel"></section>
@@ -68,6 +73,7 @@ export class UI {
           <button class="icon-button" data-act="pause" id="pause" aria-label="Pause">Ⅱ</button>
         </div>
       </section>
+      <div id="play-actions" hidden><button id="stop-playing" type="button" class="action secondary" data-act="stopPlaying" hidden></button><button id="play-again" type="button" class="action primary" data-act="playAgain" hidden></button></div>
       <div id="tutorial"></div><div id="toast" role="status"></div>
       <div id="controls" aria-label="Touch controls">
         <div id="movement">
@@ -88,7 +94,7 @@ export class UI {
       <button class="action primary" id="story-interact" data-act="startStory" hidden></button>
       <section id="rotate-screen" role="dialog" aria-modal="true" aria-labelledby="rotate-title" tabindex="-1" hidden>
         <div class="rotate-card">
-          <span class="wordmark">NYET</span>
+          <span class="wordmark">Nyet</span>
           <svg class="rotate-monkey" viewBox="0 0 104 94" aria-hidden="true"><circle cx="19" cy="44" r="18" fill="#d9a570"/><circle cx="85" cy="44" r="18" fill="#d9a570"/><path fill="#755445" d="M18 49c0-28 16-43 34-43s34 15 34 43S72 88 52 88 18 71 18 49"/><path fill="#efd3a5" d="M26 49c0-20 12-24 26-17 14-7 26-3 26 17 0 17-10 29-26 29S26 66 26 49"/><circle cx="42" cy="48" r="4" fill="#453831"/><circle cx="62" cy="48" r="4" fill="#453831"/><path d="M44 63q8 8 16 0" fill="none" stroke="#593e31" stroke-width="3" stroke-linecap="round"/></svg>
           <svg class="rotate-phone" viewBox="0 0 100 82" aria-hidden="true"><path d="M19 54c-9-20 5-41 25-43m-10-6 11 6-8 9m44 9c9 20-5 41-25 43m10 6-11-6 8-9" fill="none" stroke="#e4a950" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g class="phone-turn"><rect x="36" y="16" width="28" height="50" rx="6" fill="#2c5c53"/><rect x="40" y="22" width="20" height="36" rx="3" fill="#cee7b0"/><circle cx="50" cy="62" r="1.7" fill="#fff9dc"/></g></svg>
           <h2 id="rotate-title"></h2><p id="rotate-alt"></p>
@@ -119,6 +125,11 @@ export class UI {
     this.world=id;
     this.root.dataset.world=id;
     this.cards=cards;
+    this.updateLabels();
+  }
+  playgroundStatus(selected?:Activity,phase?:ActivityPhase,previous?:Activity) {
+    if(this.playSelection===selected&&this.playPhase===phase&&this.playPrevious===previous) return;
+    this.playSelection=selected;this.playPhase=phase;this.playPrevious=previous;
     this.updateLabels();
   }
   dinosaurProgress(ids:ReadonlySet<string>,following:number) {
@@ -261,7 +272,8 @@ export class UI {
   private updateLabels() {
     this.adventureMap.labels();
     const copy=adventureText[this.world],island=this.world==='island';
-    el('banana-label').textContent=this.t(copy.items);
+    const playground=this.world==='playground';
+    el('banana-label').textContent=this.t(playground?'playground':copy.items);
     const badge=this.root.querySelector('.score .fruit')!;
     if(this.world==='dinosaur') badge.innerHTML=dinosaurIcon('brachiosaurus');
     else badge.textContent=copy.character;
@@ -281,10 +293,16 @@ export class UI {
       return '<span class="family-chip" style="--family:'+families[family].tint+'" title="'+
         this.t('dinoFamilyCount',{family:this.t(family),count})+'">'+dinosaurIcon(family)+'<b>'+count+'/2</b></span>';
     }).join('');
-    el('zone-name').textContent=this.t(this.zone);
-    el('zone-score').textContent=island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
+    el('zone-name').textContent=playground?this.t(this.playSelection?'playingActivity':'playWithNoah',
+      {activity:this.playSelection?this.t(this.playSelection):''}):this.t(this.zone);
+    el('zone-score').textContent=playground?(this.playPhase==='approach'?this.t('waitNoah'):this.playSelection?'':this.t('chooseActivity')):island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
       dinosaur?this.t(this.totals.all===8?'friendshipHill':this.following?'dinoFollowing':'dinoFindNext',{count:this.following}):
       this.totals.zone+' / '+this.totals.max+(this.totals.zone===this.totals.max?' ✦':'');
+    el('play-actions').hidden=!playground||(!this.playSelection&&!this.playPrevious);
+    el('stop-playing').hidden=!this.playSelection;
+    el('play-again').hidden=!!this.playSelection||!this.playPrevious;
+    el('stop-playing').textContent=this.t('stopPlaying');
+    el('play-again').textContent=this.t('playAgain');
     this.canvas.setAttribute('aria-label',this.t(this.world));
     el('rotate-title').textContent=this.t('rotate');
     el('rotate-alt').textContent=message(this.current().language==='ms'?'en':'ms','rotate');
@@ -334,7 +352,7 @@ export class UI {
       waiting:'updateWaiting',applying:'updateApplying',failed:'updateFailed'};
     const version=/^[0-9a-z.-]+$/i.test(pwa.version)?pwa.version:'dev';
     const build=/^[0-9a-z.-]+$/i.test(pwa.build)?pwa.build:'development';
-    return '<h3>'+this.t('app')+'</h3><dl><dt>'+this.t('appVersion')+'</dt><dd>'+version+' · '+build+'</dd><dt>'+
+    return '<h3>'+this.t('title')+'</h3><dl><dt>'+this.t('appVersion')+'</dt><dd>'+version+' · '+build+'</dd><dt>'+
       this.t('connection')+'</dt><dd>'+this.t(pwa.online?'online':'networkOffline')+' · '+this.t(pwa.install==='installed'?'installed':'inBrowser')+
       '</dd><dt>'+this.t('updateStatus')+'</dt><dd>'+this.t(labels[pwa.update])+'</dd></dl><ul>'+
       this.cards.filter(card=>card.available).map(card=>'<li>'+this.t(card.id)+' <span>'+
@@ -366,11 +384,11 @@ export class UI {
     const panel=el('panel'),copy=adventureText[this.world];
     const button=this.button.bind(this);
     switch(this.screen) {
-      case 'menu': panel.innerHTML='<article class="cover"><h1><span>'+this.t('titleA')+'</span><em>'+this.t('titleB')+'</em></h1><p>'+this.t('menuIntro')+
-        '</p><div class="cover-actions">'+button('worlds','choose','primary','▶')+(this.saved?button('continue','continue','outline','↪'):'')+
+      case 'menu': panel.innerHTML='<article class="cover"><h1 class="brand-title">'+this.t('title')+'</h1><div class="cover-actions">'+
+        (this.saved?button('continue','continue','primary','↪'):'')+button('worlds','choose',this.saved?'outline':'primary','▶')+
         '<div class="cover-links">'+this.installButton()+button('how','how','outline','?')+
         button('settings','settings','outline','⚙')+'</div></div></article>'; break;
-      case 'loading': panel.innerHTML='<article class="card loading"><div class="medallion" aria-hidden="true">🍌</div><h1>NYET</h1>'+
+      case 'loading': panel.innerHTML='<article class="card loading"><div class="medallion" aria-hidden="true"><img class="brand-icon" src="/icons/favicon-32.png" alt="" width="45" height="45"></div><h1>'+this.t('title')+'</h1>'+
         '<p id="load-copy">'+this.t('loading')+'</p><progress id="load-progress" max="1" value="'+this.progress+'"></progress></article>'; break;
       case 'error': panel.innerHTML=this.modal('retry','<p>'+this.t(this.error)+'</p>'+button('retry','retry','primary'),'🍌'); break;
       case 'pause': panel.innerHTML=this.modal('paused','<div class="stack">'+button('resume','resume','primary','▶')+
@@ -383,14 +401,16 @@ export class UI {
         button('back','cancel','secondary')+button('confirm','yes','primary')+'</div>','↻'); break;
       case 'worlds': {
         const cards=this.cards.map(card=>{
+          const free=adventures[card.id].mode==='free-play';
           const state=this.application?.worlds[card.id]??'online';
           const copy=adventureText[card.id];
-          return '<article class="world-card"><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
+          return '<article class="world-card" data-card="'+card.id+'"'+(free?' aria-describedby="play-card-description"':'')+'><div class="world-art '+card.id+'" aria-hidden="true"></div><div class="world-details"><h3>'+
             this.t(card.id)+(card.completed?' <span class="completion-star" aria-hidden="true" title="'+this.t('worldDone')+'">★</span>':'')+
-            '</h3><p>'+(card.id==='dinosaur'?dinosaurIcon('brachiosaurus'):copy.character)+' '+card.collected+' / '+adventures[card.id].items.length+' · '+
-            this.t(card.id==='island'?'islandType':copy.items)+'</p>'+
+            (free?'</h3><p class="free-play-badge">'+this.t('freePlay')+'</p><p id="play-card-description" class="play-card-description">'+this.t('playgroundDescription')+'</p>':
+              '</h3><p>'+(card.id==='dinosaur'?dinosaurIcon('brachiosaurus'):copy.character)+' '+card.collected+' / '+adventures[card.id].items.length+' · '+
+              this.t(card.id==='island'?'islandType':copy.items)+'</p>')+
             (card.completed?'<p class="world-completed">'+this.t('worldDone')+'</p>':'')+
-            (card.available?button('select:'+card.id,card.completed?'exploreAgain':card.saved?'continue':'start','primary')+
+            (card.available?button('select:'+card.id,free?'playTogether':card.completed?'exploreAgain':card.saved?'continue':'start','primary')+
               (this.application?.shell?'<p class="world-download" data-offline="'+state+'">'+this.downloadLabel(state)+'</p>'+
                 (this.application.online&&(state==='online'||state==='failed')?
                   button('download:'+card.id,state==='failed'?'downloadRetry':'downloadWorld','download-action','↓'):''):''):

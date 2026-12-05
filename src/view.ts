@@ -178,7 +178,7 @@ export class View {
   setLandscape(world:WorldId,height:(point:Point)=>number) {
     this.ground=height;
     this.landscape=world;
-    const palette={jungle:[0xbfdcc7,0xc4ddaf,.015],beach:[0x9edce4,0xbce7e2,.010],island:[0xaedfef,0xc8e8df,.009],dinosaur:[0xb7e3dc,0xd7e7bc,.009]};
+    const palette={jungle:[0xbfdcc7,0xc4ddaf,.015],beach:[0x9edce4,0xbce7e2,.010],island:[0xaedfef,0xc8e8df,.009],dinosaur:[0xb7e3dc,0xd7e7bc,.009],playground:[0xa9dfe3,0xd4e9cb,.010]};
     const [sky,fog,density]=palette[world];
     this.scene.background=new T.Color(sky);
     this.scene.fog=new T.FogExp2(fog,density);
@@ -186,11 +186,26 @@ export class View {
 
   setDistance(distance:CameraDistance) { this.distance=distance; }
 
-  pick(clientX:number,clientY:number,terrain:T.Mesh,collectibles:T.Group[]) {
+  private pointRay(clientX:number,clientY:number) {
     const box=this.renderer.domElement.getBoundingClientRect();
     if(!box.width||!box.height) return;
     this.tap.set((clientX-box.left)/box.width*2-1,1-(clientY-box.top)/box.height*2);
     this.picker.setFromCamera(this.tap,this.camera);
+    return true;
+  }
+
+  pickGroup(clientX:number,clientY:number,terrain:T.Mesh,groups:T.Group[]) {
+    if(!this.pointRay(clientX,clientY)) return;
+    const floor=this.picker.intersectObject(terrain,false)[0];
+    const hit=this.picker.intersectObjects(groups,true)[0];
+    if(!hit||floor&&hit.distance>floor.distance) return;
+    let node:T.Object3D|null=hit.object;
+    while(node&&!groups.includes(node as T.Group)) node=node.parent;
+    return node as T.Group|null;
+  }
+
+  pick(clientX:number,clientY:number,terrain:T.Mesh,collectibles:T.Group[]) {
+    if(!this.pointRay(clientX,clientY)) return;
     const ground=this.picker.intersectObject(terrain,false)[0];
     const collectible=this.picker.intersectObjects(collectibles,true)[0];
     if(collectible && (!ground || collectible.distance<ground.distance)) {
