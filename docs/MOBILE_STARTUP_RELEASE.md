@@ -26,3 +26,11 @@ The requested four portrait and eight landscape dimensions were tested in mobile
 Before captures are under `test-results/mobile-before`. Final viewport captures are under `test-results/mobile-final-layout` and installed-app captures are under `test-results/mobile-standalone`.
 
 Physical iPhone and iPad testing, including actual iOS Safari chrome, hardware cutouts and home-screen launch, remains unverified.
+
+## Live verification
+
+The production site and Worker URL serve build `50f0895f8d9af024`. The page and 31 runtime assets matched the tested package on both hosts. Worker deployment ID `9811ceb3-79f3-4194-ab09-a199af99819e` serves code from release commit `45f8aafecddbf1720c8121c34d188d6062928315`.
+
+A WebKit session started in portrait on the previous public release. It upgraded automatically once, kept the Jungle save, relaunched offline in portrait, restored the full landscape menu offline, then entered Happy Playground online. The rendered before-and-after images and verification traces are in `test-results/mobile-production`.
+
+[Production game](https://nyet.nagakeciks.my/) · [Worker](https://nyet.nagakeciks.workers.dev/) · [Release commit](https://github.com/nagakeciks/nyet/commit/45f8aafecddbf1720c8121c34d188d6062928315)
