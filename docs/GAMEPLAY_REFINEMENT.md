@@ -34,4 +34,10 @@ An instanced butterfly group adds small decorative movement around flowers in ea
 
 The five-angle comparisons are in `test-results/refinement-rigs`. The family screenshots and recordings are under `test-results/refinement-families`, and the full Friendship Hill replay is under `test-results/refinement-campaign`. Final Bubble Play gameplay and recording are in `test-results/refinement-bubbles-final`. Screen size, offline touch and update captures are in `test-results/refinement-candidate`. The soak samples and installed-app evidence are in `test-results/refinement-soak` and `test-results/refinement-standalone`.
 
-[Per-model dinosaur inspection](DINOSAUR_POSTURE.md)
+## Production — PASS
+
+Cloudflare Worker `nyet` deployed version `ed5e0325-5413-443e-babc-dc69be01df35` from release commit `b03b8e46c924ad40f429a30886ab2a860356e05e`. Both live hosts served build `f9ddeca28adebc1c`. Forty assets on each host matched the tested package by SHA-256, including all five runtime dinosaur models. The two superseded asset URLs were absent.
+
+A WebKit session on the old public build upgraded exactly once. It retained the 8/8 Dinosaur Land completion, the Jungle pickup and its explicitly selected Directional Buttons preference. The same session loaded both corrected GLBs, watched a reunited family depart, entered Happy Playground offline and ran Bubble Play to a safe stop. Screenshots and traces are in `test-results/refinement-production`.
+
+[Per-model dinosaur inspection](DINOSAUR_POSTURE.md) · [Play in production](https://nyet.nagakeciks.my/) · [Cloudflare Worker](https://nyet.nagakeciks.workers.dev/)
