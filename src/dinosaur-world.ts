@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { AmbientButterflies } from './ambient-butterflies';
 import { Batch, disc, sphere, stone, trunk, mesh } from './art';
 import { CameraObstacles, FoliagePart } from './camera-obstacles';
 import { dinosaurBounds, dinosaurFalls, dinosaurFamilies, dinosaurGround, dinosaurLandmarks, dinosaurPathDistance,
@@ -72,10 +73,16 @@ export class DinosaurWorld {
   readonly cameraObstacles=new CameraObstacles();
   readonly collectibles=new Map<string,T.Group>();
   readonly language=()=>{};
+  setReunited(ids:ReadonlySet<string>) {
+    this.complete.clear();
+    for(const family of dinosaurFamilies) if(ids.has(family+'-1')&&ids.has(family+'-2')) this.complete.add(family);
+  }
+  private readonly butterflies=new AmbientButterflies(this.root,[point(-34,22),point(-10,1),point(30,11),point(-34,-16)],dinosaurGround);
   private readonly markers=dinosaurFamilies.map(family=>marker(families[family].tint,dinosaurSilhouette(family)));
   private readonly hill=marker('#c1792d','M12 2L15 9L23 10L17 16L18 23L12 19L5 23L6 15L1 10L9 9Z');
   private readonly falls:T.Group;
   private ready=false;
+  private readonly complete=new Set<string>();
 
   static async load() { return new DinosaurWorld(await DinosaurModels.load()); }
 
@@ -179,8 +186,9 @@ export class DinosaurWorld {
 
   setReady(value:boolean) {this.ready=value;}
   update(t:number,p:Point,_collected:Set<string>,low:boolean) {
+    this.butterflies.update(t,p,low);
     this.hill.visible=this.ready&&distance(p,friendshipHill)<44;
-    this.markers.forEach((marker,i)=>{marker.visible=distance(p,families[dinosaurFamilies[i]].home)<18;});
+    this.markers.forEach((marker,i)=>{marker.visible=!this.complete.has(dinosaurFamilies[i])&&distance(p,families[dinosaurFamilies[i]].home)<18;});
     this.falls.visible=distance(p,dinosaurFalls)<35;
     if(this.falls.visible&&!low) this.falls.children.forEach((mesh,i)=>{mesh.scale.y=1.39+Math.sin(t*5+i)*.12;});
   }

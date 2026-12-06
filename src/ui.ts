@@ -127,6 +127,7 @@ export class UI {
     this.updateLabels();
   }
   playgroundStatus(selected?:Activity,phase?:ActivityPhase,previous?:Activity) {
+    this.root.toggleAttribute('data-bubbling',selected==='bubble_play'&&phase!==undefined&&phase!=='idle'&&phase!=='approach');
     if(this.playSelection===selected&&this.playPhase===phase&&this.playPrevious===previous) return;
     this.playSelection=selected;this.playPhase=phase;this.playPrevious=previous;
     this.updateLabels();
@@ -306,7 +307,7 @@ export class UI {
     }).join('');
     el('zone-name').textContent=playground?this.t(this.playSelection?'playingActivity':'playWithNoah',
       {activity:this.playSelection?this.t(this.playSelection):''}):this.t(this.zone);
-    el('zone-score').textContent=playground?(this.playPhase==='approach'?this.t('waitNoah'):this.playSelection?'':this.t('chooseActivity')):island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
+    el('zone-score').textContent=playground?(this.playPhase==='approach'?this.t('waitNoah'):this.playSelection==='bubble_play'&&this.playPhase==='play'?this.t('tapBubbles'):this.playSelection?'':this.t('chooseActivity')):island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
       dinosaur?this.t(this.totals.all===8?'friendshipHill':this.following?'dinoFollowing':'dinoFindNext',{count:this.following}):
       this.totals.zone+' / '+this.totals.max+(this.totals.zone===this.totals.max?' ✦':'');
     el('play-actions').hidden=!playground||(!this.playSelection&&!this.playPrevious);
@@ -374,6 +375,7 @@ export class UI {
     return '<div class="settings-grid">'+
       this.toggle('music','music')+this.toggle('effects','effects')+
       this.options('controls','controls',[['joystick','joystick'],['buttons','buttons']])+
+      this.button('resetMovement','resetMovement','secondary')+
       this.options('size','size',[['small','small'],['medium','medium'],['large','large']])+
       '<label class="setting"><span>'+this.t('opacity')+'</span><input type="range" min=".4" max="1" step=".03" value="'+this.current().opacity+'" data-setting="opacity"></label>'+
       '<label class="setting"><span>'+this.t('deadZone')+'</span><input type="range" min=".04" max=".35" step=".01" value="'+this.current().deadZone+'" data-setting="deadZone"></label>'+

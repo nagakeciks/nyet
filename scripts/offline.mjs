@@ -11,7 +11,8 @@ const packageInfo=JSON.parse(await readFile(new URL('../package.json',import.met
 const template=await readFile(new URL('./sw-runtime.js',import.meta.url),'utf8');
 await rm(file('/.vite/manifest.json'));
 await rm(file('/icons/icon-master.png'),{force:true});
-await Promise.all(['/PWA.png','/Menu.png'].map(path=>rm(file(path),{force:true})));
+await Promise.all(['/PWA.png','/Menu.png','/assets/characters/dinosaurs/brachiosaurus.glb',
+  '/assets/characters/dinosaurs/stegosaurus.glb'].map(path=>rm(file(path),{force:true})));
 
 const files=(await readdir(output,{recursive:true,withFileTypes:true}))
   .filter(entry=>entry.isFile()&&!['_headers','sw.js','version.json'].includes(entry.name))
@@ -51,7 +52,7 @@ for(const path of draco) shell.delete(path);
 const shared=[...character,...draco];
 const bike=['/assets/characters/noah/Noah_Cycling_Mobile.glb',...graphAssets('src/characters/noah/noah.ts')];
 const playground=['/assets/characters/noah/Noah_Playground.glb'];
-const dinosaurModels=['brachiosaurus.glb','stegosaurus.glb','triceratops.glb','Baby_T_Rex.glb','Mother_T_Rex.glb']
+const dinosaurModels=['brachiosaurus_corrected.glb','stegosaurus_corrected.glb','triceratops.glb','Baby_T_Rex.glb','Mother_T_Rex.glb']
   .map(file=>'/assets/characters/dinosaurs/'+file);
 const worlds=Object.fromEntries(Object.entries({jungle:'world',beach:'beach-world',island:'island-world',dinosaur:'dinosaur-world',playground:'playground-world'}).map(([id,chunk])=>[
   id,[...new Set([...shared,...graphAssets('src/'+chunk+'.ts'),...(id==='playground'?playground:bike),...(id==='dinosaur'?dinosaurModels:[])])].filter(path=>!shell.has(path))

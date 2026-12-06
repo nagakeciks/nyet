@@ -2,7 +2,7 @@ import { distance, point } from './level';
 import type { Point, Zone } from './level';
 import { CollisionMap } from './physics';
 
-export const activities=['slide','seesaw','swing'] as const;
+export const activities=['slide','seesaw','swing','bubble_play'] as const;
 export type Activity=typeof activities[number];
 export type Rider=0|1;
 export interface Place extends Point { y:number }
@@ -14,13 +14,15 @@ export interface RidePose {
   seated?:boolean;
   poseBlend?:number;
   cadence?:number;
+  wand?:{hand:Place;axis:Place};
+  headPitch?:number;
 }
 const at=(x:number,y:number,z:number):Place=>({x,y,z});
 export const playSpawn=point(0,13);
 export const noahSpawn=point(2.3,11.6);
 export const playBounds=point(25,19);
 export const playgroundZones:Zone[]=[{
-  id:'playground',path:[playSpawn,point(0,6),point(0,0),point(0,-14)],detour:[point(-17,5),point(0,5),point(17,5)],
+  id:'playground',path:[playSpawn,point(0,6),point(0,0),point(0,-14)],detour:[point(-17,7),point(0,7),point(17,7)],
   checkpoint:playSpawn,mainBananas:0,bonusBananas:0,colour:'#91c97b'
 }];
 export const playgroundHeight=()=>0;
@@ -31,7 +33,9 @@ export const equipment:Record<Activity,{x:number;z:number;yaw:number;colour:numb
   seesaw:{x:0,z:-5.7,yaw:0,colour:0xf2b64c,approach:[point(-2.12,1.88),point(2.12,1.88)],
     eye:at(6.0,3.75,9.1),look:at(0,1.10,0)},
   swing:{x:10,z:-.1,yaw:0,colour:0x5bbac0,approach:[point(-1.28,-2.05),point(1.28,-2.05)],
-    eye:at(5.1,3.6,9.5),look:at(0,1.8,.2)}
+    eye:at(5.1,3.6,9.5),look:at(0,1.8,.2)},
+  bubble_play:{x:-10,z:8,yaw:0,colour:0x8c7ddd,approach:[point(-1.02,-1.11),point(1.02,-1.11)],
+    eye:at(3.1,3.25,6.9),look:at(0,1.87,-.12)}
 };
 
 export function worldPlace(id:Activity,p:Place):Place {
@@ -58,6 +62,7 @@ export function makePlaygroundCollision() {
   block('slide',0,-.68,1.0,4.02);
   block('seesaw',0,0,2.75,.60);
   block('swing',0,0,2.98,1.28);
+  block('bubble_play',0,.16,1.81,.55);
   return map;
 }
 
@@ -103,9 +108,12 @@ export function seatPose(id:'swing'|'seesaw',rider:Rider,angle:number):RidePose 
     feet:[chain(.22,-suspensionLength-.39,.67),chain(-.22,-suspensionLength-.39,.67)]};
 }
 
+export const bubbleJar=(rider:Rider)=>at((rider===0?-1.02:1.02)-.38,1.18,-.21);
+
 export const approachReady=(p:Point,to:Point)=>distance(p,to)<.49;
 export const equipmentGlyph:Record<Activity,string>={
   slide:'M2 19h20m-17 0V6h5l8 9h3M5 11h4m-4 4h4',
   seesaw:'M3 15l18-7m-10 4 4 8H8zM4 12v3m14-7V5',
-  swing:'M2 20 6 4h12l4 16M8 5v10m8-10v10M7 15h10'
+  swing:'M2 20 6 4h12l4 16M8 5v10m8-10v10M7 15h10',
+  bubble_play:'M16 13a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm6-7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z'
 };

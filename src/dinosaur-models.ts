@@ -12,15 +12,15 @@ import type { Point } from './level';
 const path='/assets/characters/dinosaurs/';
 const young={
   triceratops:{file:'triceratops.glb',turn:0,scale:1.58,walk:'Walking',run:'Running'},
-  brachiosaurus:{file:'brachiosaurus.glb',turn:Math.PI/2,scale:1.48,walk:'Walking',run:'Running'},
-  stegosaurus:{file:'stegosaurus.glb',turn:0,scale:1.85,walk:'Walking',run:'Running'},
-  trex:{file:'Baby_T_Rex.glb',turn:0,scale:1.81,walk:'Walk',run:'Run',idle:'Idle',happy:'Happy',nuzzle:'Nuzzle'}
+  brachiosaurus:{file:'brachiosaurus_corrected.glb',turn:Math.PI/2,scale:1.48,walk:'Walking',run:'Running'},
+  stegosaurus:{file:'stegosaurus_corrected.glb',turn:0,scale:1.85,walk:'Walking',run:'Running'},
+  trex:{file:'Baby_T_Rex.glb',turn:0,scale:1.81,walk:'Walk',run:'Run',idle:'Idle',happy:'Happy',nuzzle:'Nuzzle',look:'Look_Around'}
 };
-const motherRex={file:'Mother_T_Rex.glb',turn:0,scale:1.9,walk:'Walk',idle:'Idle',happy:'Happy',nuzzle:'Nuzzle'};
+const motherRex={file:'Mother_T_Rex.glb',turn:0,scale:1.9,walk:'Walk',idle:'Idle',happy:'Happy',nuzzle:'Nuzzle',look:'Look_Around'};
 const ratios={triceratops:1.8,brachiosaurus:2,stegosaurus:1.8};
 interface Model {
   file:string;turn:number;scale:number;walk:string;
-  run?:string;idle?:string;happy?:string;nuzzle?:string;
+  run?:string;idle?:string;happy?:string;nuzzle?:string;look?:string;
 }
 function config(family:DinosaurFamily,mother:boolean):Model {
   if(!mother) return young[family];
@@ -29,7 +29,9 @@ function config(family:DinosaurFamily,mother:boolean):Model {
   return {...baby,scale:baby.scale*ratios[family]};
 }
 
-type Action='rest'|'walk'|'run'|'happy'|'nuzzle';
+type Action='rest'|'walk'|'run'|'happy'|'nuzzle'|'look';
+const headMotion={triceratops:{bones:['neck1','head'],limit:.17},brachiosaurus:{bones:['neck1','neck2','head'],limit:.32},
+  stegosaurus:{bones:['neck1','head'],limit:.24},trex:{bones:['Neck_02','Head'],limit:.25}};
 const restingClips=new WeakMap<T.AnimationClip,T.AnimationClip>();
 function singlePose(clip:T.AnimationClip) {
   const saved=restingClips.get(clip);
@@ -54,11 +56,16 @@ class DinosaurModel {
   private active?:T.AnimationAction;
   private elapsed=0;
   private pending=0;
+  private glance=0;
+  private readonly neck:{bone:T.Bone;authored:T.Quaternion}[]=[];
+  private readonly axis=new T.Vector3();
+  private readonly parent=new T.Quaternion();
+  private readonly turn=new T.Quaternion();
   private readonly heart:T.Sprite;
   private readonly shadow=contactShadow();
   clip='';
 
-  constructor(asset:GLTF,settings:Model,heart:T.Texture) {
+  constructor(asset:GLTF,settings:Model,heart:T.Texture,private readonly family:DinosaurFamily,private readonly phase:number) {
     this.model=clone(asset.scene);
     this.model.scale.setScalar(settings.scale);
     this.model.rotation.y=settings.turn;
@@ -71,11 +78,15 @@ class DinosaurModel {
     this.shadow.position.y=.045;
     this.root.add(this.model,this.shadow);
     this.mixer=new T.AnimationMixer(this.model);
+    this.neck=headMotion[family].bones.flatMap(name=>{
+      const bone=this.model.getObjectByName(name);
+      return bone instanceof T.Bone?[{bone,authored:bone.quaternion.clone()}]:[];
+    });
     const walk=asset.animations.find(clip=>clip.name===settings.walk);
     if(!walk) throw new Error('Missing verified dinosaur walk clip for '+settings.file);
     const rest=asset.animations.find(clip=>clip.name===settings.idle)??singlePose(walk);
     this.actions.set('rest',this.mixer.clipAction(rest));
-    for(const [key,name] of [['walk',settings.walk],['run',settings.run],['happy',settings.happy],['nuzzle',settings.nuzzle]] as const) {
+    for(const [key,name] of [['walk',settings.walk],['run',settings.run],['happy',settings.happy],['nuzzle',settings.nuzzle],['look',settings.look]] as const) {
       if(!name) continue;
       const clip=asset.animations.find(clip=>clip.name===name);
       if(!clip) throw new Error('Missing verified dinosaur animation '+name+' in '+settings.file);
@@ -99,7 +110,7 @@ class DinosaurModel {
     next.setEffectiveTimeScale(rate);
   }
 
-  frame(p:Point,y:number,facing:number,action:Action,speed:number,dt:number,range:number,low:boolean,heart=0) {
+  frame(p:Point,y:number,facing:number,action:Action,speed:number,dt:number,range:number,low:boolean,heart=0,interest?:Point) {
     this.root.visible=range<43;
     if(!this.root.visible) return;
     this.elapsed+=dt;
@@ -107,12 +118,41 @@ class DinosaurModel {
     this.root.rotation.y=facing+(action==='happy'?.12*Math.sin(this.elapsed*5):action==='nuzzle'?.08*Math.sin(this.elapsed*4):0);
     this.play(action,action==='walk'||action==='run'?T.MathUtils.clamp(speed/(action==='run'?6.1:3.9),.65,1.55):1);
     this.pending+=dt;
-    if(!low||range<18||this.pending>.085) {this.mixer.update(this.pending);this.pending=0;}
+    if(!low||range<18||this.pending>.085) {
+      for(const {bone,authored} of this.neck) bone.quaternion.copy(authored);
+      this.mixer.update(this.pending);
+      this.look(action,p,facing,interest,this.pending);
+      this.pending=0;
+    }
     this.heart.visible=heart>0;
     if(heart>0) {
       const size=.42+.19*Math.sin(heart*Math.PI);
       this.heart.position.set(0,this.height+.42+(1-heart)*.55,0);
       this.heart.scale.set(size,size,1);
+    }
+  }
+
+  private look(action:Action,p:Point,facing:number,interest:Point|undefined,dt:number) {
+    const limit=headMotion[this.family].limit;
+    const clock=(this.elapsed+this.phase)%9;
+    const envelope=clock<4?Math.sin(clock*Math.PI/4)**2:0;
+    let target=0;
+    if(action==='rest') target=Math.sin((this.elapsed+this.phase)*.75)*limit*envelope;
+    if(interest&&(action==='rest'||action==='walk')) {
+      const angle=Math.atan2(interest.x-p.x,interest.z-p.z)-facing;
+      const bound=action==='walk'?limit*.35:limit;
+      const yaw=Math.atan2(Math.sin(angle),Math.cos(angle));
+      target=T.MathUtils.clamp(yaw*.44,-bound,bound);
+    }
+    this.glance=T.MathUtils.damp(this.glance,target,4.2,dt);
+    const compatible=action==='rest'||action==='walk';
+    for(const {bone,authored} of this.neck) {
+      authored.copy(bone.quaternion);
+      if(!compatible) continue;
+      bone.parent!.getWorldQuaternion(this.parent).invert();
+      this.axis.set(0,1,0).applyQuaternion(this.parent);
+      this.turn.setFromAxisAngle(this.axis,this.glance/this.neck.length);
+      bone.quaternion.premultiply(this.turn);
     }
   }
 
@@ -152,30 +192,34 @@ export class DinosaurModels {
 
   constructor(assets:Map<string,GLTF>) {
     this.assets=assets;
-    for(const family of dinosaurFamilies) {
+    for(const [index,family] of dinosaurFamilies.entries()) {
       const adult=config(family,true);
-      const mother=new DinosaurModel(assets.get(adult.file)!,adult,this.heart);
+      const mother=new DinosaurModel(assets.get(adult.file)!,adult,this.heart,family,index*2.4);
       this.mothers.set(family,mother);this.root.add(mother.root);
       const settings=config(family,false);
       for(const n of [1,2]) {
-        const child=new DinosaurModel(assets.get(settings.file)!,settings,this.heart);
+        const child=new DinosaurModel(assets.get(settings.file)!,settings,this.heart,family,index*1.8+n*2.2);
         this.babies.set(family+'-'+n,child);this.root.add(child.root);
       }
     }
   }
 
   frame(rescue:DinosaurRescue,p:Point,height:(p:Point)=>number,dt:number,low:boolean,stage=false,celebrating=false) {
-    for(const family of dinosaurFamilies) {
-      const {home,gathering,facing}=families[family];
-      const center=stage?gathering:home;
+    for(const mother of rescue.herds.mothers) {
+      const {family,facing}=mother;
+      const center=stage?families[family].gathering:mother.position;
       const welcoming=rescue.actors.some(baby=>baby.spec.family===family&&baby.state==='reunion');
+      const child=mother.waiting?rescue.actors.find(baby=>baby.spec.family===family&&baby.state==='reunited'&&
+        distance(baby.position,center)>7)?.position:undefined;
+      const action=celebrating?'happy':welcoming?'nuzzle':!stage&&mother.speed>.2?'walk':
+        !stage&&mother.glance&&family==='trex'?'look':'rest';
       this.mothers.get(family)!.frame(center,height(center),stage?0:facing,
-        celebrating?'happy':welcoming?'nuzzle':'rest',0,dt,distance(center,p),low,welcoming?.7:0);
+        action,mother.speed,dt,distance(center,p),low,welcoming?.7:0,stage?undefined:child);
     }
     for(const baby of rescue.actors) {
       const at=stage?familySpot(baby.spec.family,baby.spec.slot,true):baby.position;
       const discover=baby.state==='discovering',reunion=baby.state==='reunion';
-      const action=celebrating||discover?'happy':reunion?'nuzzle':baby.speed>.2?(baby.state==='catching-up'?'run':'walk'):'rest';
+      const action=celebrating||discover?'happy':reunion?'nuzzle':!stage&&baby.speed>.2?(baby.state==='catching-up'?'run':'walk'):'rest';
       this.babies.get(baby.spec.id)!.frame(at,height(at),stage?0:baby.facing,action,baby.speed,dt,distance(at,p),low,
         discover?Math.max(.1,1-baby.clock):reunion?Math.max(.1,1-baby.clock/1.4):0);
     }

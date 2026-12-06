@@ -21,6 +21,8 @@ export function ahead(p:BikePose,units:number):Point {
   return {x:p.x+Math.sin(p.heading)*units,z:p.z+Math.cos(p.heading)*units};
 }
 
+export const bikeFootprints=(pose:BikePose)=>[-.25,.38,1.12].map(offset=>({...ahead(pose,offset),radius:.91}));
+
 export function validBike(map:CollisionMap,p:BikePose,radius=.91) {
   const floor=map.height(p);
   const alongX=Math.sin(p.heading),alongZ=Math.cos(p.heading);

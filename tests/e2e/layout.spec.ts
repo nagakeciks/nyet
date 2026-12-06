@@ -44,9 +44,9 @@ test('representative responsive layouts and orientation changes',async({browser}
       }
       await expect(page.locator('#hud')).toBeVisible();
       if(w<1300) {
-        await expect(page.locator('#dpad')).toBeVisible();
+        await expect(page.locator('#joystick')).toBeVisible();
         await expect(page.locator('#jump')).toBeInViewport();
-      } else await expect(page.locator('#dpad')).toBeHidden();
+      } else await expect(page.locator('#joystick')).toBeHidden();
       const fit=await page.locator('#hud').evaluate(node=>[...node.children].every(child=>{
         const r=child.getBoundingClientRect();
         return r.right<=innerWidth && r.left>=0;

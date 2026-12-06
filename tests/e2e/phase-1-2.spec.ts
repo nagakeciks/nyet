@@ -87,8 +87,8 @@ test('phone tap, icon-only controls, and slow analog walking',async({browser,bro
     const jump=page.getByRole('button',{name:'Jump',exact:true});
     await expect(jump).toHaveText('');
     await expect(jump.locator('svg')).toBeVisible();
-    await expect(page.locator('#up svg')).toBeVisible();
-    const move=await page.locator('#dpad').boundingBox();
+    await expect(page.locator('#up svg')).toBeHidden();
+    const move=await page.locator('#joystick').boundingBox();
     const jumpBox=await jump.boundingBox();
     expect(move!.x).toBeLessThan(jumpBox!.x);
     await page.waitForTimeout(410);

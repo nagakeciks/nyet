@@ -17,7 +17,7 @@ export interface Settings {
   tapMove: boolean; camera: CameraDistance; cameraMode:CameraMode; cameraDrag:boolean;
 }
 export const defaults: Settings = {
-  language:'en', music:true, effects:true, controls:'buttons', size:'medium',
+  language:'en', music:true, effects:true, controls:'joystick', size:'medium',
   opacity:.94, deadZone:.15, leftHanded:false, quality:'auto',
   tapMove:true, camera:'normal', cameraMode:'smart', cameraDrag:true
 };
@@ -174,7 +174,7 @@ export class SaveSystem {
       if (!raw) return {...defaults};
       return {
         language: raw.language==='ms'?'ms':'en',
-        controls: raw.controls==='joystick'?'joystick':'buttons',
+        controls: raw.controls==='buttons'?'buttons':defaults.controls,
         size: raw.size==='small'||raw.size==='large' ? raw.size : 'medium',
         opacity: typeof raw.opacity==='number' && Number.isFinite(raw.opacity) ? Math.max(.4,Math.min(1,raw.opacity)) : defaults.opacity,
         deadZone: typeof raw.deadZone==='number' && Number.isFinite(raw.deadZone) ? Math.max(.04,Math.min(.35,raw.deadZone)) : defaults.deadZone,

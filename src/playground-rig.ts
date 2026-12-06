@@ -14,6 +14,8 @@ interface Rest {
 export class PlaygroundRig {
   private readonly rest:Rest[];
   private readonly hips:T.Bone;
+  private readonly head:T.Bone;
+  private readonly pitch=new T.Quaternion();
   private readonly arms:readonly [Chain,Chain];
   private readonly legs:readonly [Chain,Chain];
   private readonly footRotation:readonly [T.Quaternion,T.Quaternion];
@@ -45,6 +47,7 @@ export class PlaygroundRig {
     };
     const chain=(side:string,a:string,b:string,c:string):Chain=>[bone(side+a),bone(side+b),bone(side+c)];
     this.hips=bone('Hips');
+    this.head=bone('Head');
     this.arms=[chain('Left','Arm','ForeArm','Hand'),chain('Right','Arm','ForeArm','Hand')];
     this.legs=[chain('Left','UpLeg','Leg','Foot'),chain('Right','UpLeg','Leg','Foot')];
     root.updateWorldMatrix(true,true);
@@ -62,6 +65,17 @@ export class PlaygroundRig {
     this.root.position.set(pose.position.x-offset.x,pose.position.y+(pose.seated?.16*hipWeight:0)-offset.y,pose.position.z-offset.z);
     for(const {bone,rotation,position} of this.rest) {bone.quaternion.copy(rotation);bone.position.copy(position);}
     this.root.updateMatrixWorld(true);
+    if(pose.headPitch) {
+      this.head.parent!.getWorldQuaternion(this.parent).invert();
+      this.axis.set(1,0,0).applyQuaternion(this.yaw).applyQuaternion(this.parent);
+      this.head.quaternion.premultiply(this.pitch.setFromAxisAngle(this.axis,pose.headPitch*weight));
+    }
+    if(pose.wand) {
+      const wand=pose.wand;
+      this.solve(this.arms[1],xyz(wand.hand),this.aim.set(-.82,-.62,.22).applyQuaternion(this.yaw),weight);
+      this.aim.set(.35,.73,.14).applyQuaternion(this.yaw).add(this.root.position);
+      this.solve(this.arms[0],this.aim.clone(),this.end.set(.64,-1,0).applyQuaternion(this.yaw),weight);
+    }
     if(pose.feet) for(const i of [0,1] as const) {
       const leg=this.legs[i],foot=xyz(pose.feet[i]);
       foot.y=Math.max(.13,foot.y);
@@ -75,6 +89,11 @@ export class PlaygroundRig {
       const palm=xyz(pose.grips[i]);
       this.solve(this.arms[i],palm,this.aim.set(i===0?.55:-.55,-1,.02).applyQuaternion(this.yaw),weight);
     }
+  }
+
+  wandGrip(target:T.Vector3) {
+    const hand=this.arms[1][2];
+    return hand.getWorldPosition(target);
   }
 
   private solve(chain:Chain,target:T.Vector3,pole:T.Vector3,weight:number) {

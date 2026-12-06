@@ -1,3 +1,4 @@
+import { DinosaurHerds } from './dinosaur-herds';
 import { babies, dinosaurFamilies, families, familySpot } from './dinosaur-land';
 import type { BabyId, BabySpec, DinosaurFamily } from './dinosaur-land';
 import { distance, point } from './level';
@@ -38,9 +39,11 @@ export class DinosaurRescue {
   private wrong?:DinosaurFamily;
   private elapsed=0;
   private lastPlayer:Point;
+  readonly herds:DinosaurHerds;
 
   constructor(private readonly map:CollisionMap,player:Point,discovered:readonly string[],reunited:readonly string[]) {
     this.lastPlayer={...player};
+    this.herds=new DinosaurHerds(map);
     const placed:Footprint[]=[{...player,radius:1.05}];
     for(const id of new Set(discovered)) {
       const baby=this.actors.find(a=>a.spec.id===id);
@@ -56,13 +59,14 @@ export class DinosaurRescue {
       baby.facing=Math.atan2(home.x-baby.position.x,home.z-baby.position.z);
       baby.state='reunited';
     }
+    this.herds.sync(this.actors);
   }
 
   get active() { return this.parade.filter(following); }
   get busy() { return this.actors.some(a=>a.state==='reunion'); }
   get discoveries():BabyId[] { return this.actors.filter(a=>a.state!=='missing').map(a=>a.spec.id); }
   get obstacles():Footprint[] {
-    return this.actors.map(a=>({...a.position,radius:families[a.spec.family].babyRadius+.12}));
+    return [...this.actors.map(a=>({...a.position,radius:families[a.spec.family].babyRadius+.12})),...this.herds.movingFootprints];
   }
 
   private safeNear(center:Point,baby:BabyActor,others:Footprint[]) {
@@ -180,7 +184,7 @@ export class DinosaurRescue {
     return 'waiting';
   }
 
-  step(dt:number,player:Point,bike?:Footprint):RescueEvent[] {
+  step(dt:number,player:Point,bike:readonly Footprint[]=[]):RescueEvent[] {
     this.elapsed+=dt;
     if(!this.breadcrumbs.length) this.breadcrumbs.push(this.lastPlayer);
     if(distance(player,this.breadcrumbs[this.breadcrumbs.length-1])>.65) {
@@ -220,8 +224,8 @@ export class DinosaurRescue {
         continue;
       }
       const others:Footprint[]=[{...player,radius:.62},
-        ...this.actors.filter(o=>o!==baby).map(o=>({...o.position,radius:families[o.spec.family].babyRadius*.96}))];
-      if(bike) others.push(bike);
+        ...this.actors.filter(o=>o!==baby).map(o=>({...o.position,radius:families[o.spec.family].babyRadius*.96})),...this.herds.movingFootprints];
+      others.push(...bike);
       if(baby.state==='approaching-mother'||nearby===spec.family) {
         if(baby.state!=='approaching-mother') {
           baby.stuck=0;baby.bestGap=Infinity;
@@ -235,6 +239,8 @@ export class DinosaurRescue {
       } else baby.state=this.move(baby,target,dt,others);
     }
     for(let i=this.parade.length-1;i>=0;i--) if(this.parade[i].state==='reunited') this.parade.splice(i,1);
+    if(events.some(event=>event.kind==='reunited')&&this.herds.sync(this.actors)) this.nav.clear();
+    this.herds.step(dt,this.actors,player,bike);
     return events;
   }
 }

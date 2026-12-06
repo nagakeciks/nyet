@@ -2,15 +2,16 @@ import { expect,test } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { equipment } from '../../src/playground-layout';
 import { testOrigin } from './pwa-origin';
 
-test('holds an update during a paused swing and restores the playground on safe ground',async({browser,browserName},info)=>{
+for(const activity of ['swing','bubble_play'] as const) test('holds an update during '+activity+' and restores safe ground',async({browser,browserName},info)=>{
   test.skip(browserName!=='webkit','Uses two real service workers and a rendered room of moving equipment.');
   test.setTimeout(115000);
   const run=promisify(execFile);
   const a=process.env.NYET_FIXTURE_DIR??'dist',b=info.outputPath('build-b');
   await run(process.execPath,['node_modules/vite/bin/vite.js','build','--outDir',b,'--emptyOutDir']);
-  await run(process.execPath,['scripts/offline.mjs',b],{env:{...process.env,NYET_RELEASE_LABEL:'playground-swing-update'}});
+  await run(process.execPath,['scripts/offline.mjs',b],{env:{...process.env,NYET_RELEASE_LABEL:'playground-'+activity+'-update'}});
   const build=async(dir:string)=>(JSON.parse(await readFile(dir+'/version.json','utf8')) as {buildId:string}).buildId;
   const [old,next]=await Promise.all([build(a),build(b)]);
   const origin=await testOrigin(a);
@@ -36,9 +37,11 @@ test('holds an update during a paused swing and restores the playground on safe 
     origin.use(b);
     await page.evaluate(async()=>await (await navigator.serviceWorker.ready).update());
     await expect.poll(waiting,{timeout:25000}).toBe(true);
-    const hit=await page.evaluate(()=>(window as unknown as {nyetProject:(x:number,z:number,y:number)=>{x:number;y:number}}).nyetProject(10,-.1,1.35));
+    const equipmentAt=equipment[activity];
+    const hit=await page.evaluate(([x,z])=>(window as unknown as {nyetProject:(x:number,z:number,y:number)=>{x:number;y:number}}).nyetProject(x,z,1.2),[equipmentAt.x,equipmentAt.z]);
     await page.mouse.click(hit.x,hit.y);
     await status('play');
+    if(activity==='bubble_play') await expect(page.getByText('Tap the bubbles!')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading',{name:'Adventure Paused'})).toBeVisible();
     const held=(await read()).playground;
@@ -46,7 +49,7 @@ test('holds an update during a paused swing and restores the playground on safe 
     expect((await read()).playground).toEqual(held);
     expect(await waiting()).toBe(true);
     expect(await current()).toBe(old);
-    await page.screenshot({path:info.outputPath('waiting-through-paused-swing.png')});
+    await page.screenshot({path:info.outputPath('waiting-through-'+activity+'.png')});
     await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'Stop Playing'}).click();
     await status('idle');

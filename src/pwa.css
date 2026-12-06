@@ -74,6 +74,7 @@
 .map-baby[data-discovered] { display:none; }
 .map-family > circle { fill:#fff4cc; stroke:var(--family); stroke-width:.8; }
 .map-family[data-target] > circle { fill:#ffdb7c; stroke-width:1.35; }
+.map-family[data-complete] > circle { fill:#dff2bc; stroke-width:1.1; }
 .map-family text { fill:#264e39; font-size:3.25px; font-weight:900; paint-order:stroke; stroke:#fff4cc; stroke-width:.8; }
 [data-world=dinosaur] .map-objective:not(.ready) { visibility:hidden; }
 @media(orientation:landscape) {

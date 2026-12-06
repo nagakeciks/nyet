@@ -53,3 +53,5 @@
   [data-world=island] #zone-score { font-size:.69rem; }
 }
 @media (max-width:550px) and (orientation:portrait) { .world-grid { grid-template-columns:1fr; } }
+
+[data-bubbling] #controls { display:none; }

@@ -111,14 +111,31 @@ for(let i=0;i<240;i++) {
   dinosaurLandmarks.push(landmark(kind,p,size,random()*Math.PI*2));
 }
 
-export function makeDinosaurCollision() {
+const homes=new WeakMap<CollisionMap,Map<DinosaurFamily,Point & {radius:number}>>();
+
+export function setDinosaurHome(map:CollisionMap,family:DinosaurFamily,blocked:boolean) {
+  const occupied=homes.get(map);
+  if(!occupied) return;
+  const previous=occupied.get(family);
+  if(blocked&&!previous) {
+    const {home,motherRadius}=families[family];
+    const circle={...home,radius:motherRadius};
+    occupied.set(family,circle);
+    map.add(circle);
+  } else if(!blocked&&previous) {
+    map.remove(previous);
+    occupied.delete(family);
+  }
+}
+
+export function makeDinosaurCollision(withHomes=true) {
   const map=new CollisionMap(dinosaurBounds,dinosaurSpawn,dinosaurGround);
   for(const object of dinosaurLandmarks) map.add({x:object.x,z:object.z,radius:object.radius});
   for(const x of [-3.65,3.65]) map.add({x,z:friendshipHill.z-4.8,radius:.68});
   for(const pool of dinosaurPools) map.add({...pool,radius:pool.radius+.40});
-  for(const family of dinosaurFamilies) {
-    const {home,motherRadius}=families[family];
-    map.add({...home,radius:motherRadius});
+  if(withHomes) {
+    homes.set(map,new Map());
+    for(const family of dinosaurFamilies) setDinosaurHome(map,family,true);
   }
   return map;
 }

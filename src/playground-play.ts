@@ -3,7 +3,7 @@ import { distance, point } from './level';
 import type { Point } from './level';
 import { PlayerMotion } from './physics';
 import type { CollisionMap } from './physics';
-import { activityEntry, approachReady, between, equipment, noahSpawn, seatPose, slideEnd, slideExit, slideHeight,
+import { activityEntry, approachReady, between, bubbleJar, equipment, noahSpawn, seatPose, slideEnd, slideExit, slideHeight,
   slideStart, slideTop, smooth, stairEnd, stairStart, stepCount, tiltFor, worldPlace } from './playground-layout';
 import type { Activity, Place, RidePose, Rider } from './playground-layout';
 
@@ -34,6 +34,7 @@ export class PlaygroundPlay {
   private ambient=0;
   private wanderIndex=0;
   private approachPoint:Place=p3(0,0,0);
+  private bubbleEnding?:[RidePose,RidePose];
 
   constructor(private readonly map:CollisionMap) {
     const valid=(p:Point)=>map.valid(p);
@@ -90,6 +91,7 @@ export class PlaygroundPlay {
     this.targets.forEach(route=>route.cancel());
     this.poses[0]=this.poses[1]=undefined;
     this.angles=[0,0];
+    this.bubbleEnding=undefined;
   }
 
   private complete(player:PlayerMotion) {
@@ -146,7 +148,64 @@ export class PlaygroundPlay {
       return;
     }
     if(id==='slide') this.slide(player,people);
+    else if(id==='bubble_play') this.bubble(player,people);
     else this.ride(id,player,people);
+  }
+
+  bubbleCycle(rider:Rider) {
+    const period=rider===0?3.9:4.62;
+    const time=this.elapsed-(rider===0?0:.58);
+    const cycle=Math.floor(time/period),age=time<0?period:time%period;
+    return {cycle,age,blowing:time>=0&&age>=1.27&&age<1.77};
+  }
+
+  private bubblePose(i:Rider):RidePose {
+    const entry=activityEntry('bubble_play',i),jar=bubbleJar(i),clock=this.bubbleCycle(i);
+    const w=(x:number,y:number,z:number)=>worldPlace('bubble_play',p3(x,y,z));
+    const holding=w(jar.x,1.18,-.76);
+    const dip=w(jar.x,1.58,jar.z-.12);
+    const mouth=w(jar.x,1.57+i*.10,-.65);
+    const down=p3(0,-.93,.35),up=p3(.74,.68,.02),idle=p3(.22,1,.11);
+    const age=clock.age;
+    let hand=holding,axis=idle,headPitch=0;
+    if(age<.38) {
+      const t=smooth(age/.38);hand=between(holding,dip,t);axis=between(idle,down,t);headPitch=t*.15;
+    } else if(age<.72) {hand=dip;axis=down;headPitch=.15;}
+    else if(age<1.25) {
+      const t=smooth((age-.72)/.53);hand=between(dip,mouth,t);axis=between(down,up,t);headPitch=.15*(1-t);
+    } else if(age<1.87) {hand=mouth;axis=up;headPitch=.085;}
+    else if(age<2.5) {
+      const t=smooth((age-1.87)/.63);hand=between(mouth,holding,t);axis=between(up,idle,t);headPitch=.085*(1-t);
+    }
+    return {position:entry,yaw:0,wand:{hand,axis},headPitch};
+  }
+
+  private bubble(player:PlayerMotion,people:readonly [PlayerMotion,PlayerMotion]) {
+    if(this.phase==='play'&&this.stopped) {
+      this.bubbleEnding=[this.bubblePose(0),this.bubblePose(1)];
+      this.switchTo('dismount');
+    }
+    for(const i of two) {
+      const pose=this.bubblePose(i),jar=bubbleJar(i);
+      const parked=worldPlace('bubble_play',p3(jar.x,1.47,jar.z));
+      if(this.phase==='mount') {
+        const blend=smooth(this.elapsed/.78);
+        pose.position=between(this.origins[i],pose.position,blend);
+        pose.yaw=mixedYaw(this.entryYaw[i],0,blend);
+        pose.wand={hand:between(parked,pose.wand!.hand,blend),axis:between(p3(0,-1,0),pose.wand!.axis,blend)};
+        pose.poseBlend=blend;
+      } else if(this.phase==='dismount') {
+        const from=this.bubbleEnding?.[i]??pose,blend=smooth(this.elapsed/.72);
+        pose.wand={hand:between(from.wand!.hand,parked,blend),axis:between(from.wand!.axis,p3(0,-1,0),blend)};
+        pose.poseBlend=1-blend;
+      }
+      this.poses[i]=pose;
+    }
+    if(this.phase==='mount'&&this.elapsed>=.78) this.switchTo(this.stopped?'dismount':'play');
+    if(this.phase==='dismount'&&this.elapsed>=.72) {
+      for(const i of two) {people[i].setPosition(activityEntry('bubble_play',i));people[i].facing=0;}
+      this.complete(player);
+    }
   }
 
   private ride(id:'swing'|'seesaw',player:PlayerMotion,people:readonly [PlayerMotion,PlayerMotion]) {

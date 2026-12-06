@@ -48,6 +48,17 @@ export class CollisionMap {
     }
   }
 
+  remove(obstacle:Obstacle) {
+    const index=this.blockers.indexOf(obstacle);
+    if(index<0) return;
+    this.blockers.splice(index,1);
+    for(const [key,cell] of this.cells) {
+      const at=cell.indexOf(obstacle);
+      if(at>=0) cell.splice(at,1);
+      if(!cell.length) this.cells.delete(key);
+    }
+  }
+
   valid(p: Point,r=motion.radius) {
     if (!Number.isFinite(p.x)||!Number.isFinite(p.z)||Math.abs(p.x)>this.bounds.x-r||Math.abs(p.z)>this.bounds.z-r) return false;
     const extra=Math.max(0,r-motion.radius);

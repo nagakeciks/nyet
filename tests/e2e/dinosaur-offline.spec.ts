@@ -17,7 +17,7 @@ test('stages five dinosaur models, rejoins a rescued family offline and restores
     await page.goto('/?qa');
     await expect(page.locator('#edition')).toHaveText('Game menu available offline',{timeout:45000});
     await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();
-    const models=['triceratops.glb','brachiosaurus.glb','stegosaurus.glb','Baby_T_Rex.glb','Mother_T_Rex.glb'].map(file=>'/assets/characters/dinosaurs/'+file);
+    const models=['triceratops.glb','brachiosaurus_corrected.glb','stegosaurus_corrected.glb','Baby_T_Rex.glb','Mother_T_Rex.glb'].map(file=>'/assets/characters/dinosaurs/'+file);
     for(const model of models) expect(origin.requests.has(model)).toBe(false);
     await context.setOffline(true);
     await page.locator('[data-act="select:dinosaur"]').click();
@@ -45,6 +45,7 @@ test('stages five dinosaur models, rejoins a rescued family offline and restores
     });
     await page.reload();
     await page.getByRole('button',{name:'Continue Adventure'}).click();
+    await expect.poll(async()=> (await snapshot(page)).dinosaurModels?.length,{timeout:50000}).toBe(12);
     await expect.poll(async()=> (await snapshot(page)).dinosaurs?.some(model=>model.id===baby.id&&model.state!=='missing')).toBe(true);
     await expect.poll(async()=>Math.abs((await snapshot(page)).position.x-44)).toBeLessThan(1);
     await cross(page,controls,{x:45,z:16});

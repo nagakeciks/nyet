@@ -1,15 +1,18 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { AmbientButterflies } from './ambient-butterflies';
 import { Batch, cube, disc, sphere, stone, trunk } from './art';
 import { CameraObstacles, FoliagePart } from './camera-obstacles';
+import { PlaygroundBubbles } from './playground-bubbles';
+import type { View } from './view';
 import type { Character } from './character';
 import { distance, point } from './level';
 import type { Point } from './level';
 import type { CollisionMap, PlayerMotion } from './physics';
-import { equipment, pivotHeight, playBenches, playBounds, playgroundZones, playTrees, seatDistance,
+import { bubbleJar, equipment, pivotHeight, playBenches, playBounds, playgroundZones, playTrees, seatDistance,
   slideEnd, slideHeight, slideStart, slideTop, stairEnd, stairStart, stepCount, suspensionLength, suspensionTop,
   swingX, worldPlace } from './playground-layout';
-import type { Activity } from './playground-layout';
+import type { Activity, Rider } from './playground-layout';
 import { FootNoah } from './playground-noah';
 import { PlaygroundPlay } from './playground-play';
 import type { PlaygroundRig } from './playground-rig';
@@ -17,6 +20,8 @@ import { rng } from './scenery-data';
 
 const rounded=new RoundedBoxGeometry(1,1,1,2,.13);
 const cylinder=new T.CylinderGeometry(1,1,1,10);
+const wandRing=new T.TorusGeometry(.108,.018,6,22);
+const jarRim=new T.TorusGeometry(.166,.026,6,22);
 const colours={cream:0xfff1c8,jade:0x428e70,blue:0x56b4ca,navy:0x286579,red:0xf07a6a,yellow:0xffd47a,rose:0xf09a8c};
 const origin=new T.Vector3(0,1,0);
 
@@ -137,6 +142,24 @@ function makeSwings(root:T.Group) {
   });
 }
 
+function bubbleTable(root:T.Group) {
+  plate(root,3.42,0xcddcb0,0,-.28);
+  for(const x of [-1.41,1.41]) {
+    block(root,0x7166a7,x,.52,.37,.19,1.04,.78);
+    block(root,0x8bbab5,x,.08,.37,.55,.16,.97);
+  }
+  block(root,0xb58fd2,0,1,.16,3.67,.27,1.15);
+  for(const i of [0,1] as const) {
+    const jar=bubbleJar(i),hue=i===0?0xf9cb61:0x7fc9e5;
+    block(root,hue,jar.x,jar.y,jar.z,.19,.36,.19,cylinder);
+    block(root,0x9ededa,jar.x,jar.y+.18,jar.z,.153,.026,.153,cylinder);
+    block(root,0xffecc9,jar.x,jar.y+.20,jar.z,1,1,1,jarRim).rotation.x=Math.PI/2;
+  }
+  for(const [x,y,r] of [[-.36,.77,.13],[.03,.62,.20],[.41,.77,.105]]) {
+    block(root,0xfdf1d9,x,y,.75,r*7,r*7,1,wandRing);
+  }
+}
+
 function marker(color:number) {
   const group=new T.Group();
   const disc=new T.Mesh(new T.CircleGeometry(.29,24),new T.MeshBasicMaterial({color:0xfff3ce,side:T.DoubleSide}));
@@ -158,10 +181,18 @@ export class PlaygroundWorld {
   readonly hits=new Map<Activity,T.Group>();
   readonly eye=new T.Vector3();
   readonly focus=new T.Vector3();
+  private readonly butterflies=new AmbientButterflies(this.root,[point(-15,9),point(9,7),point(-6,-10),point(16,-6)],()=>0);
   private readonly flags=new Map<Activity,T.Group>();
   private readonly hinge:T.Group;
   private readonly swings:T.Group[];
   private readonly heroRig:PlaygroundRig;
+  private readonly bubbleFx=new PlaygroundBubbles(this.root);
+  private readonly wands:readonly T.Group[];
+  private readonly bubbleForeground:T.Object3D[];
+  private readonly cycles=[-1,-1];
+  private readonly ring=new T.Vector3();
+  private readonly axis=new T.Vector3();
+  private readonly blow=new T.Vector3(.09,.26,1).normalize();
   private heroPosed=false;
 
   static async load(map:CollisionMap,hero:Character) {
@@ -187,7 +218,17 @@ export class PlaygroundWorld {
     makeSlide(rig('slide',2.2,3.63,7.8));
     this.hinge=makeSeesaw(rig('seesaw',5.8,1.72,1.35,.14));
     this.swings=makeSwings(rig('swing',6.0,3.65,1.7));
+    bubbleTable(rig('bubble_play',3.78,1.52,1.25));
+    this.wands=[0xf7c34c,0x67c9e8].map(colour=>{
+      const wand=new T.Group();
+      block(wand,colour,0,.085,0,.039,.25,.039,cylinder);
+      block(wand,colour,0,.313,0,1,1,1,wandRing);
+      this.root.add(wand);
+      return wand;
+    });
+    this.parkWands();
     this.scenery();
+    this.bubbleForeground=[hero.root,...this.root.children.filter(child=>child!==this.bubbleFx.bubbles&&child!==this.bubbleFx.bursts)];
   }
 
   private scenery() {
@@ -238,11 +279,14 @@ export class PlaygroundWorld {
   step(dt:number,player:PlayerMotion) {this.play.step(dt,player);}
   reset() {
     this.play.reset();
+    this.bubbleFx.clear();
+    this.cycles.fill(-1);
+    this.parkWands();
     this.noah.place(this.play.companion.position,this.play.companion.facing,0,0);
     this.heroPosed=false;
   }
 
-  renderRide(dt:number) {
+  renderRide(dt:number,low=false) {
     const play=this.play;
     this.hinge.rotation.z=play.selected==='seesaw'?play.angles[0]:0;
     this.swings.forEach((s,i)=>s.rotation.x=play.selected==='swing'?play.angles[i]:0);
@@ -259,8 +303,9 @@ export class PlaygroundWorld {
     const rem=play.companion;
     if(noah?.cadence) this.noah.place(noah.position,noah.yaw,noah.cadence,dt);
     else if(noah) this.noah.ride(noah,play.phase==='climb'?'Climb_Steps':
-      play.selected==='slide'?'Slide_Seated':play.selected==='swing'?'Swing_Seated':'Seesaw_Seated');
+      play.selected==='slide'?'Slide_Seated':play.selected==='swing'?'Swing_Seated':play.selected==='bubble_play'?'Bubble_Wand':'Seesaw_Seated');
     else this.noah.place(rem.position,rem.facing,Math.hypot(rem.velocity.x,rem.velocity.z),dt,play.happy>0);
+    this.bubbleFrame(dt,low);
     if(play.selected) {
       const spec=equipment[play.selected],eye=worldPlace(play.selected,spec.eye),look=worldPlace(play.selected,spec.look);
       this.eye.set(eye.x,eye.y,eye.z);this.focus.set(look.x,look.y,look.z);
@@ -268,7 +313,57 @@ export class PlaygroundWorld {
     return !!monkey;
   }
 
-  update(time:number,p:Point) {
+  private parkWands() {
+    for(const i of [0,1] as const) {
+      const jar=bubbleJar(i);
+      const p=worldPlace('bubble_play',{...jar,y:jar.y+.46});
+      this.wands[i].position.set(p.x,p.y,p.z);
+      this.wands[i].rotation.set(0,0,Math.PI);
+    }
+  }
+
+  private bubbleFrame(dt:number,low:boolean) {
+    const playing=this.play.selected==='bubble_play'&&this.play.onEquipment;
+    if(!playing) {
+      this.parkWands();this.bubbleFx.clear();this.cycles.fill(-1);
+      return;
+    }
+    for(const i of [0,1] as const) this.updateWand(i,dt,low);
+    if(dt>0) this.bubbleFx.step(dt,low);
+  }
+
+  private updateWand(i:Rider,dt:number,low:boolean) {
+    const prop=this.wands[i],pose=this.play.poses[i],wand=pose?.wand;
+    if(!wand) return;
+    const rig=i===0?this.heroRig:this.noah;
+    rig.wandGrip(prop.position);
+    const weight=pose.poseBlend??1;
+    const jar=bubbleJar(i),parked=worldPlace('bubble_play',{...jar,y:jar.y+.46});
+    prop.position.lerp(this.ring.set(parked.x,parked.y,parked.z),1-weight);
+    const axis=this.axis.set(wand.axis.x,wand.axis.y,wand.axis.z).normalize();
+    prop.quaternion.setFromUnitVectors(origin,axis);
+    const clock=this.play.bubbleCycle(i);
+    if(dt>0&&this.play.phase==='play'&&clock.blowing&&clock.cycle!==this.cycles[i]) {
+      this.cycles[i]=clock.cycle;
+      this.ring.copy(prop.position).addScaledVector(axis,.313);
+      this.bubbleFx.emit(this.ring,this.blow,low);
+    }
+  }
+
+  popBubble(x:number,y:number,view:View) {
+    return this.play.selected==='bubble_play'&&this.play.phase==='play'&&
+      this.bubbleFx.pop(x,y,view,this.bubbleForeground);
+  }
+
+  get bubbleStats() {
+    return {...this.bubbleFx.stats,rings:this.wands.map((wand,i)=>{
+      this.ring.set(0,.313,0).applyQuaternion(wand.quaternion).add(wand.position);
+      return {x:this.ring.x,y:this.ring.y,z:this.ring.z,blowing:this.play.bubbleCycle(i as Rider).blowing};
+    })};
+  }
+
+  update(time:number,p:Point,_collected:Set<string>,low:boolean) {
+    this.butterflies.update(time,p,low);
     for(const [id,flag] of this.flags) {
       flag.visible=!this.play.onEquipment&&distance(p,equipment[id])<14;
       flag.rotation.y=.21+Math.sin(time*.81)*.19;
@@ -276,5 +371,5 @@ export class PlaygroundWorld {
     }
   }
 
-  dispose() {this.noah.dispose();}
+  dispose() {this.bubbleFx.dispose();this.noah.dispose();}
 }

@@ -6,6 +6,8 @@ import { newProgress, Adventure, SaveSystem, progressKey } from '../../src/persi
 import { PlayerMotion } from '../../src/physics';
 import { activities, activityEntry, makePlaygroundCollision, noahSpawn, playBounds, playSpawn,
   seatPose, slideExit, tiltFor } from '../../src/playground-layout';
+import { PlaygroundBubbles } from '../../src/playground-bubbles';
+import { Group,Vector3 } from 'three';
 import { PlaygroundPlay } from '../../src/playground-play';
 
 const map=makePlaygroundCollision();
@@ -46,6 +48,36 @@ describe('Happy Playground',()=>{
     expect(map.valid(player.safe)&&map.valid(play.companion.safe)).toBe(true);
     expect(distance(player.safe,play.companion.safe)).toBeGreaterThan(1.5);
     expect(play.last).toBe('slide');
+  });
+
+  it('safely queues Bubble Play in either direction with each ride and keeps bubble resources bounded',()=>{
+    for(const ride of ['slide','seesaw','swing'] as const) {
+      for(const [first,second] of [[ride,'bubble_play'],['bubble_play',ride]] as const) {
+        const player=new PlayerMotion(map),play=new PlaygroundPlay(map);
+        expect(play.choose(first,player)).toBe(true);
+        for(let i=0;i<1500&&!play.onEquipment;i++) play.step(1/60,player);
+        expect(play.onEquipment).toBe(true);
+        expect(play.choose(second,player)).toBe(true);
+        for(let i=0;i<950&&play.selected===first;i++) play.step(1/60,player);
+        expect(play.selected).toBe(second);
+        expect(play.phase).toBe('approach');
+        expect(play.poses.every(pose=>!pose)).toBe(true);
+        expect(map.valid(player.safe)&&map.valid(play.companion.safe)).toBe(true);
+      }
+    }
+
+    const root=new Group(),pool=new PlaygroundBubbles(root),ring=new Vector3(0,1,0),forward=new Vector3(0,.3,1);
+    for(let i=0;i<600*20;i++) {
+      if(i%18===0) pool.emit(ring,forward,true);
+      pool.step(.05,true);
+      if(pool.bubbles.count>20) throw new Error('Low-quality bubble pool exceeded its capacity');
+    }
+    expect(pool.stats.expired).toBeGreaterThan(1000);
+    pool.clear();
+    expect(pool.stats.active).toBe(0);
+    expect(root.children).toHaveLength(2);
+    pool.dispose();
+    expect(root.children).toHaveLength(0);
   });
 
   it('aligns seats to a common clock and settles before changing attractions',()=>{

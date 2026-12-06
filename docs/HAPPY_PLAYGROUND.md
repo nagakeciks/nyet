@@ -1,15 +1,16 @@
 # Happy Playground
 
-Happy Playground is a free-play world available on the first launch. Tap the slide, seesaw or double swing to invite Noah. Nyet and Noah each find a route to an approach anchor before playing. Tap Stop Playing to dismount safely. A completed activity offers Play Again. The normal tap-to-move, camera, touch controls and enlarged map are available.
+Happy Playground is a free-play world available on the first launch. Tap the slide, seesaw, double swing or Bubble Play station to invite Noah. Nyet and Noah each find a route to an approach anchor before playing. Tap Stop Playing to dismount safely. A completed activity offers Play Again. The normal tap-to-move, camera, touch controls and enlarged map are available.
 
 ## Equipment and coordination
 
 - The slide has eight walk-up treads, a top platform, a curved chute and separate waiting and exit anchors. Nyet and Noah climb, sit and slide in turn. A stop request allows the current rider to finish and exit.
 - The seesaw measures both seats and handles from the pivot transform. Its shared activity clock moves the beam and both participants through a gentle cycle before leveling off.
 - The double swing uses two suspension pivots and adjacent seats. Each set of ropes, grips and foot targets follows its own pendulum transform. Stopping eases the swings to neutral before either character dismounts.
+- At Bubble Play, both characters use hand-tracked wands at a solution table. Tap the floating bubbles while they blow more. Stop Playing puts both wands away and returns both characters to the paths.
 - The locomotion system owns ground routes during approach. Controlled equipment poses own the display transforms during use. Nyet's validated ground position remains available for save or recovery. Another attraction can be queued during play and starts after the current one releases both participants.
 - Free exploration resumes after dismounting. Noah uses standing poses and shared ground navigation nearby. The other four worlds continue to load the cycling rig and use the existing tricycle controller.
-- The camera frames the selected attraction and eases back into the existing follow system. The mini-map shows the three equipment silhouettes, both characters and the current activity. Its independent pause state freezes movement and phase time.
+- The camera frames the selected attraction and eases back into the existing follow system. The mini-map shows the four attraction markers, both characters and the current activity. Its independent pause state freezes movement and phase time.
 
 ## Character assets
 

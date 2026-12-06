@@ -194,6 +194,13 @@ export class View {
     return true;
   }
 
+  clearTap(x:number,y:number,depth:number,objects:T.Object3D[]) {
+    if(!this.pointRay(x,y)) return false;
+    const opaque=(material:T.Material)=>material.visible&&(!material.transparent||material.opacity>.96);
+    return !this.picker.intersectObjects(objects,true).some(hit=>hit.distance<depth&&hit.object.visible&&
+      hit.object instanceof T.Mesh&&(Array.isArray(hit.object.material)?hit.object.material.some(opaque):opaque(hit.object.material)));
+  }
+
   pickGroup(clientX:number,clientY:number,terrain:T.Mesh,groups:T.Group[]) {
     if(!this.pointRay(clientX,clientY)) return;
     const floor=this.picker.intersectObject(terrain,false)[0];

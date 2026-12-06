@@ -10,7 +10,7 @@ import type { Point } from '../../level';
 import type { CollisionMap } from '../../physics';
 import { createCyclingRig, cyclingGeometry } from './RuntimeCycling.mjs';
 import type { CyclingRig } from './RuntimeCycling.mjs';
-import { riderScale } from './bike-path';
+import { bikeFootprints, riderScale } from './bike-path';
 import { Roaming } from './roaming';
 
 const asset='/assets/characters/noah/Noah_Cycling_Mobile.glb';
@@ -62,6 +62,7 @@ export class Noah {
   }
 
   get position() { return this.roaming.ready?this.rig.root.position:undefined; }
+  get footprints() { return this.roaming.ready?bikeFootprints(this.roaming.pose):[]; }
 
   get stats() {
     this.rig.root.getWorldPosition(this.positionCache);

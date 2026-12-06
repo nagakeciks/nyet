@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { activities, equipment } from '../../src/playground-layout';
+import { equipment } from '../../src/playground-layout';
 import type { Activity, RidePose } from '../../src/playground-layout';
 import { testOrigin } from './pwa-origin';
 
@@ -91,7 +91,7 @@ test('plays both slide turns, seesaw and swings offline and safely restores a cl
     await expect(page.getByRole('heading',{name:'Adventure Complete!'})).toBeHidden();
     await page.screenshot({path:info.outputPath('offline-playground.png')});
 
-    for(const id of activities) {
+    for(const id of ['slide','seesaw','swing'] as const) {
       await tapEquipment(page,id);
       if(id==='slide') {
         await phase(page,'climb');

@@ -2,7 +2,7 @@ import type { Settings } from './persistence';
 
 const sequences = {
   click:[523], collect:[659,880,1047], jump:[392,587], land:[262], stripe:[587,784,988,1175], rainbow:[523,587,659,698,784,880,1047],
-  checkpoint:[392,523,659], zone:[523,659,784,1047],
+  checkpoint:[392,523,659], zone:[523,659,784,1047], bubblePop:[890],
   open:[392,587,784,988], victory:[523,659,784,1047,988,1047]
 };
 type Cue=keyof typeof sequences;
@@ -38,6 +38,7 @@ export class Audio {
   cue(cue:Cue) {
     if (!this.settings().effects || !this.context) return;
     const now=this.context.currentTime;
+    if(cue==='bubblePop') {this.note(890,now,.09,.016,'sine');return;}
     sequences[cue].forEach((pitch,i)=>this.note(pitch,now+.075*i,.24,cue==='land'?.022:.035,'sine'));
   }
   private music() {

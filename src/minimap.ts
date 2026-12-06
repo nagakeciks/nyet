@@ -1,4 +1,5 @@
 import { babies, dinosaurFamilies, dinosaurPools, families } from './dinosaur-land';
+import type { DinosaurFamily } from './dinosaur-land';
 import { dinosaurSilhouette } from './dinosaur-icons';
 import { activities, equipment, equipmentGlyph } from './playground-layout';
 import type { Activity } from './playground-layout';
@@ -82,6 +83,7 @@ function markup(world:WorldDefinition,map:CollisionMap) {
 interface WorldMapArt {
   art:SVGSVGElement;
   items:Map<string,SVGGElement>;
+  families:Map<DinosaurFamily,SVGGElement>;
   objective:SVGGElement;
   player:SVGGElement;
   rider:SVGGElement;
@@ -152,6 +154,7 @@ export class AdventureMap {
       art.dataset.world=world.id;
       art.innerHTML=markup(world,map);
       entry={art,items:new Map(Array.from(art.querySelectorAll<SVGGElement>('[data-item]'),g=>[g.dataset.item!,g])),
+        families:new Map(Array.from(art.querySelectorAll<SVGGElement>('[data-family]'),g=>[g.dataset.family as DinosaurFamily,g])),
         objective:art.querySelector('.map-objective')!,player:art.querySelector('.map-player')!,rider:art.querySelector('.map-rider')!};
       this.maps.set(world.id,entry);
     }
@@ -209,10 +212,22 @@ export class AdventureMap {
     for(const [id,marker] of this.active.items) marker.toggleAttribute('data-discovered',discovered.has(id));
     for(const family of dinosaurFamilies) {
       const ids=[family+'-1',family+'-2'];
-      const marker=this.active.art.querySelector<SVGGElement>('[data-family="'+family+'"]')!;
+      const marker=this.active.families.get(family)!;
       const count=ids.filter(id=>reunited.has(id)).length;
+      marker.toggleAttribute('data-complete',count===2);
+      if(count<2) marker.setAttribute('transform',translate(families[family].home));
       marker.toggleAttribute('data-target',ids.some(id=>discovered.has(id)&&!reunited.has(id)));
       marker.querySelector('text')!.textContent=count>0?String(count):'';
+    }
+  }
+
+  familyPositions(mothers:readonly {family:DinosaurFamily;position:Point;active:boolean}[]) {
+    if(this.world?.id!=='dinosaur'||!this.active) return;
+    for(const mother of mothers) {
+      if(!mother.active) continue;
+      const marker=this.active.families.get(mother.family)!;
+      const position=translate(mother.position);
+      if(marker.getAttribute('transform')!==position) marker.setAttribute('transform',position);
     }
   }
 

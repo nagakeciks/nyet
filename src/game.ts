@@ -101,7 +101,7 @@ export class Game {
     this.input.deadZone=this.settings.deadZone;
     this.landscape=new LandscapeGate(()=>this.syncOrientation());
     this.resetWorldPointer=onWorldTap(this.ui.canvas,()=>this.canMove(),(x,y)=>this.selectDestination(x,y),delta=>{
-      if(this.settings.cameraDrag&&this.movementSource==='none'&&!this.destination.target&&this.player.grounded&&
+      if(!this.playground?.cameraActive&&this.settings.cameraDrag&&this.movementSource==='none'&&!this.destination.target&&this.player.grounded&&
         Math.hypot(this.player.velocity.x,this.player.velocity.z)<.18) this.view?.drag(delta);
     });
     this.syncOrientation();
@@ -129,10 +129,12 @@ export class Game {
         screen:this.state,collected:[...this.adventure.ids],checkpoints:[...this.adventure.progress.visited],
         dinosaurs:this.rescue?.actors.map(baby=>({id:baby.spec.id,family:baby.spec.family,position:point(baby.position.x,baby.position.z),
           state:baby.state,speed:baby.speed}))??[],dinosaurModels:this.dinosaur?.models.clips??[],
+        herds:this.rescue?.herds.mothers.map(({family,position,facing,active,waiting,target,visits,waits,catches,recoveries})=>
+          ({family,position,facing,active,waiting,target,visits,waits,catches,recoveries}))??[],
         playground:this.playground?{activity:this.playground.play.selected??null,phase:this.playground.play.phase,time:this.playground.play.time,
           elapsed:this.playground.play.elapsed,angles:this.playground.play.angles,poses:this.playground.play.poses,
           slides:[...this.playground.play.slides],noah:this.playground.play.noahPosition,clip:this.playground.noah.clip,
-          clips:this.playground.noah.clips}:null,
+          clips:this.playground.noah.clips,bubbles:this.playground.bubbleStats}:null,
         actualMonkey:!!this.character,victory:this.adventure.progress.storyComplete===true,
         orientationBlocked:this.orientationBlocked,mapOpen:this.mapOpen,noah:this.noah?.stats,story:this.cinematic?.beat??null,storyTime:this.cinematic?.elapsed??0,
         cast:this.storyScene?.clips??[],props:this.storyScene?.heldProps??[],available:worldIds.filter(released),updateHeld:this.updateHeld,
@@ -443,6 +445,11 @@ export class Game {
         this.settingsDirty=!this.save.writeSettings(this.settings);this.ui.settingsChanged(false);
         break;
       }
+      case 'resetMovement':
+        this.change('controls',defaults.controls);
+        this.input.reset();this.cancelAutomation(true);
+        this.ui.settingsChanged(true);
+        break;
       case 'fullscreen':
         if(document.fullscreenElement) void document.exitFullscreen().catch(()=>{});
         else void document.documentElement.requestFullscreen?.().catch(()=>{});
@@ -480,6 +487,7 @@ export class Game {
   private selectDestination(x:number,y:number) {
     if(!this.world||!this.view) return;
     if(this.playground) {
+      if(this.playground.popBubble(x,y,this.view)) {this.audio.cue('bubblePop');return;}
       const hits=[...this.playground.hits.values()];
       const hit=this.view.pickGroup(x,y,this.world.terrain,hits);
       if(hit) {
@@ -545,11 +553,12 @@ export class Game {
     this.adventure.progress.discoveredBabies=this.rescue.discoveries;
     this.ui.dinosaurProgress(this.adventure.ids,this.rescue.active.length);
     this.ui.adventureMap.rescue(new Set(this.rescue.discoveries),this.adventure.ids);
+    this.ui.adventureMap.familyPositions(this.rescue.herds.mothers);
+    this.dinosaur?.setReunited(this.adventure.ids);
     this.dinosaur?.setReady(this.adventure.remaining===0);
   }
   private stepRescue(dt:number,p:Point) {
-    const bike=this.noah?.position;
-    const events=this.rescue?.step(dt,p,bike?{x:bike.x,z:bike.z,radius:1.09}:undefined)??[];
+    const events=this.rescue?.step(dt,p,this.noah?.footprints)??[];
     if(!events.length) return;
     for(const event of events) {
       if(event.kind==='wrong-family') {this.ui.toast('dinoWrong',undefined,2300);continue;}
@@ -692,6 +701,7 @@ export class Game {
     const p=this.player.position;
     if(this.state==='game') {
       this.noah?.update(dt,p,true,this.rescue?.obstacles);
+      if(this.rescue) this.ui.adventureMap.familyPositions(this.rescue.herds.mothers);
       this.ui.adventureMap.update(p,this.player.facing,this.playground?.play.noahPosition??this.noah?.position);
     } else if(this.noah&&this.state!=='pause') this.noah.scene.visible=false;
     this.world.update(this.time,p,this.adventure.ids,this.view.low);
@@ -729,7 +739,7 @@ export class Game {
     if(this.dinosaur&&this.rescue) this.dinosaur.models.frame(this.rescue,p,this.map.height,animationDt,this.view.low);
     const floor=this.map.height(p);
     const activity=this.playground;
-    const placed=activity?.renderRide(this.state==='game'?dt:0);
+    const placed=activity?.renderRide(this.state==='game'?dt:0,this.view.low);
     if(!placed) this.character.update(this.player,floor,animationDt,menu,this.time<this.celebrationUntil||(activity?.play.happy??0)>0);
     if(activity?.cameraActive&&!menu) {
       this.playCamera=true;

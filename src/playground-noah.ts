@@ -70,6 +70,8 @@ export class FootNoah {
     this.clip=label;
   }
 
+  wandGrip(target:T.Vector3) {return this.rendererRig.wandGrip(target);}
+
   dispose() {
     this.mixer.stopAllAction();this.mixer.uncacheRoot(this.model);
     this.model.traverse(node=>{if(node instanceof T.SkinnedMesh) node.skeleton.dispose();});
