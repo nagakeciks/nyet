@@ -64,6 +64,21 @@ export class Noah {
   get position() { return this.roaming.ready?this.rig.root.position:undefined; }
   get footprints() { return this.roaming.ready?bikeFootprints(this.roaming.pose):[]; }
 
+  park() {
+    this.roaming.speed=0;
+    this.accumulator=0;
+    this.scene.visible=false;
+  }
+
+  mount(position:Point,facing:number,player:Point,animals:readonly Footprint[]=[]) {
+    if(!this.roaming.mount(position,facing,player,animals)) return false;
+    this.accumulator=this.steer=0;
+    this.rig.poseSitIdle();
+    this.posed=false;
+    this.place();
+    return true;
+  }
+
   get stats() {
     this.rig.root.getWorldPosition(this.positionCache);
     return {position:this.positionCache.toArray(),rear:this.roaming.pose,state:this.roaming.state,speed:this.roaming.speed,

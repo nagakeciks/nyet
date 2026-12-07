@@ -21,8 +21,10 @@ test('stages five dinosaur models, rejoins a rescued family offline and restores
     for(const model of models) expect(origin.requests.has(model)).toBe(false);
     await context.setOffline(true);
     await page.locator('[data-act="select:dinosaur"]').click();
+    await page.locator('[data-act="play:nyet"]').click();
     await expect(page.getByText('Connect to the internet to download this adventure.')).toBeVisible();
     await context.setOffline(false);
+    await page.locator('[data-act=back]').click();
     await getCard(page).getByRole('button',{name:'Download Adventure'}).click();
     await expect(getCard(page).locator('[data-offline=offline]')).toBeVisible({timeout:50000});
     for(const model of models) expect(origin.requests.get(model)).toBe(1);
@@ -31,6 +33,7 @@ test('stages five dinosaur models, rejoins a rescued family offline and restores
     await page.reload();
     await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();
     await page.locator('[data-act="select:dinosaur"]').click();
+    await page.locator('[data-act="play:nyet"]').click();
     await expect.poll(async()=> (await snapshot(page)).dinosaurModels?.length,{timeout:50000}).toBe(12);
     const controls=keyboard(page,true),baby=babies[2];
     await cross(page,controls,baby);

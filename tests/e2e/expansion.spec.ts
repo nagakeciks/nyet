@@ -14,6 +14,7 @@ test('collects all Sunny Beach coconuts with keyboard and completes the sandcast
   await open(page);
   await page.getByRole('button',{name:'Choose Adventure'}).click();
   await page.locator('.world-card').filter({hasText:'Sunny Beach'}).getByRole('button',{name:'Start Adventure'}).click();
+  await page.locator('[data-act="play:nyet"]').click();
   await expect.poll(async()=> (await snapshot(page)).world,{timeout:20000}).toBe('beach');
   await expect(page.locator('#banana-number')).toHaveText('0 / 60');
   const controls=keyboard(page);

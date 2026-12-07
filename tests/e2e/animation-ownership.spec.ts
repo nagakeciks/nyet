@@ -27,6 +27,7 @@ async function idle(page:Page) {
 async function choose(page:Page,world:string) {
   await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();
   await page.locator('[data-act="select:'+world+'"]').click();
+  await page.locator('[data-act="play:nyet"]').click();
   await poll(async()=>{const s=await read(page);return s.world+'/'+s.screen;}).toBe(world+'/game');
   await idle(page);
 }

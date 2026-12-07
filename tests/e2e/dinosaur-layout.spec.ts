@@ -37,6 +37,7 @@ test('fits five worlds and the rescue HUD on ten landscape sizes and freezes the
     await page.setViewportSize({width:667,height:375});
     await page.screenshot({path:info.outputPath('small-picker.png')});
     await page.locator('[data-act="select:dinosaur"]').tap();
+    await page.locator('[data-act="play:nyet"]').tap();
     await expect(page.locator('#banana-number')).toHaveText('0 / 8',{timeout:45000});
     for(const [width,height] of sizes) {
       await page.setViewportSize({width,height});

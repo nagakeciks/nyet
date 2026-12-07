@@ -3,6 +3,7 @@ import './expansion.css';
 import './minimap.css';
 import './pwa.css';
 import './brand.css';
+import './character-picker.css';
 import { Game } from './game';
 import { Pwa, restoreUpdateView } from './pwa';
 

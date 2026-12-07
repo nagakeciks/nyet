@@ -86,6 +86,7 @@ test('plays both slide turns, seesaw and swings offline and safely restores a cl
     expect(origin.requests.has(bike)).toBe(false);
     await context.setOffline(true);
     await card(page).getByRole('button',{name:'Play Together'}).click();
+    await page.locator('[data-act="play:nyet"]').click();
     await phase(page,'idle');
     expect((await qa(page)).noah).toBeUndefined();
     await expect(page.locator('#banana-number')).toBeHidden();
@@ -154,6 +155,7 @@ test('portrait holds both actors and the swing assembly until landscape returns'
     await page.goto('/?qa');
     await page.getByRole('button',{name:'Choose Adventure',exact:true}).tap();
     await card(page).getByRole('button',{name:'Play Together'}).tap();
+    await page.locator('[data-act="play:nyet"]').tap();
     await phase(page,'idle');
     await tapEquipment(page,'swing',true);
     await phase(page,'play');

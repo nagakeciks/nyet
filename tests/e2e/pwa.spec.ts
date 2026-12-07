@@ -41,8 +41,10 @@ test('downloads worlds independently, retries a failed model and plays all three
     await expect(card(page,'Banana Jungle').locator('[data-offline=offline]')).toBeVisible({timeout:30000});
     await context.setOffline(true);
     await page.locator('[data-act="select:island"]').click();
+    await page.locator('[data-act="play:nyet"]').click();
     await expect(page.getByText('Connect to the internet to download this adventure.')).toBeVisible();
-    await expect(page.getByRole('heading',{name:'Choose Adventure'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Choose Your Character'})).toBeVisible();
+    await page.locator('[data-act=back]').click();
 
     await context.setOffline(false);
     for(const name of ['Sunny Beach','Rainbow Island']) {
@@ -59,6 +61,7 @@ test('downloads worlds independently, retries a failed model and plays all three
     const saves:Record<string,string[]>={};
     for(const [id,target] of [['island',stripes[6]],['beach',coconuts[0]],['jungle',bananas[0]]] as const) {
       await page.locator('[data-act="select:'+id+'"]').click();
+      await page.locator('[data-act="play:nyet"]').click();
       await expect.poll(async()=> (await snapshot(page)).world).toBe(id);
       await expect(page.locator('#hud')).toBeVisible({timeout:45000});
       await cross(page,controls,target);
@@ -74,6 +77,7 @@ test('downloads worlds independently, retries a failed model and plays all three
     const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('nyet.adventure.v2')!));
     for(const id of ['jungle','beach','island']) expect(data.worlds[id].collected).toEqual(saves[id]);
     await page.locator('[data-act="select:island"]').click();
+    await page.locator('[data-act="play:nyet"]').click();
     await expect.poll(async()=> (await snapshot(page)).world).toBe('island');
     expect((await snapshot(page)).collected).toEqual(saves.island);
     await page.screenshot({path:info.outputPath('offline-island.png')});

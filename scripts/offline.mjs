@@ -45,8 +45,8 @@ const graphAssets=(key,result=new Set(),visited=new Set())=>{
 const entry=Object.keys(graph).find(key=>graph[key].isEntry);
 if(!entry) throw new Error('No application entry in the build manifest');
 const shell=new Set(['/', '/version.json','/manifest.webmanifest','/favicon.ico',...graphAssets(entry),
-  ...files.filter(name=>name.startsWith('/icons/')||name.startsWith('/assets/worlds/')||name.startsWith('/assets/brand/'))]);
-const character=['/assets/models/monkey-draco.glb'];
+  ...files.filter(name=>name.startsWith('/icons/')||name.startsWith('/assets/worlds/')||name.startsWith('/assets/brand/')||name.startsWith('/assets/portraits/'))]);
+const character=['/assets/models/monkey-draco.glb','/assets/characters/noah/Noah.glb'];
 const draco=files.filter(path=>/\/draco_(?:decoder|wasm_wrapper)(?:[.-][^/]+)+$/.test(path));
 for(const path of draco) shell.delete(path);
 const shared=[...character,...draco];

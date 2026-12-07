@@ -3,8 +3,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { RigAnimation, supplied } from './animation';
+import { RigAnimation, noahClips, supplied } from './animation';
 import type { StoryPose } from './animation';
+import { characters } from './character-id';
+import type { CharacterId } from './character-id';
 import type { Point } from './level';
 import type { PlayerMotion } from './physics';
 import type { RidePose } from './playground-layout';
@@ -12,7 +14,19 @@ import { PlaygroundRig } from './playground-rig';
 import { StoryGrip } from './story-props';
 import type { StoryProp } from './story-props';
 
-export const modelURL='/assets/models/monkey-draco.glb';
+export const modelURL=characters.nyet.model;
+export const playableNoahURL=characters.noah.model;
+
+export async function loadPlayableNoah() {
+  const model=await new GLTFLoader().loadAsync(playableNoahURL);
+  const clips=new Set(model.animations.map(clip=>clip.name));
+  let rigged=false;
+  model.scene.traverse(child=>{
+    if(child instanceof T.SkinnedMesh) rigged ||= child.skeleton.bones.length===24;
+  });
+  if(!rigged||Object.values(noahClips).some(name=>!clips.has(name))) throw new Error('Incomplete playable Noah rig');
+  return model;
+}
 export async function loadMonkey(progress:(value:number)=>void) {
   const draco=new DRACOLoader().setDecoderPath('/assets/decoders/draco/').setWorkerLimit(1);
   try {
@@ -31,7 +45,6 @@ export async function loadMonkey(progress:(value:number)=>void) {
   } finally { draco.dispose(); }
 }
 
-const rigHeight=2.27;
 const seatSamples=12;
 interface Template {
   scale:number;
@@ -41,23 +54,26 @@ interface Template {
   materials:Map<T.MeshStandardMaterial,T.MeshStandardMaterial>;
 }
 const templates=new WeakMap<GLTF,Template>();
-function template(model:GLTF) {
+function template(model:GLTF,height:number) {
   const previous=templates.get(model);
   if(previous) return previous;
   const pose=clone(model.scene);
   pose.updateMatrixWorld(true);
   const box=new T.Box3().setFromObject(pose,true);
   const center=box.getCenter(new T.Vector3());
-  const bottom=box.min.y,scale=rigHeight/(box.max.y-bottom);
-  const eating=model.animations.find(clip=>clip.name==='eating')!;
-  const mixer=new T.AnimationMixer(pose);
-  mixer.clipAction(eating).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
-  const floor=Array.from({length:seatSamples+1},(_,index)=>{
-    mixer.setTime(index/seatSamples*(eating.duration-.001));
-    pose.updateMatrixWorld(true);
-    return (box.setFromObject(pose,true).min.y-bottom)*scale;
-  });
-  mixer.stopAllAction();
+  const bottom=box.min.y,scale=height/(box.max.y-bottom);
+  const eating=model.animations.find(clip=>clip.name==='eating');
+  const floor:number[]=[];
+  if(eating) {
+    const mixer=new T.AnimationMixer(pose);
+    mixer.clipAction(eating).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
+    for(let index=0;index<=seatSamples;index++) {
+      mixer.setTime(index/seatSamples*(eating.duration-.001));
+      pose.updateMatrixWorld(true);
+      floor.push((box.setFromObject(pose,true).min.y-bottom)*scale);
+    }
+    mixer.stopAllAction();
+  }
   pose.traverse(child=>{if(child instanceof T.SkinnedMesh) child.skeleton.dispose();});
   const result={scale,center,bottom,floor,materials:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>()};
   templates.set(model,result);
@@ -87,7 +103,7 @@ export function contactShadow() {
 export class Character {
   readonly root=new T.Group();
   readonly visual=new T.Group();
-  readonly height=rigHeight;
+  readonly height:number;
   readonly animation:RigAnimation;
   readonly clips:{name:string;duration:number}[];
   readonly playgroundRig?:PlaygroundRig;
@@ -100,9 +116,10 @@ export class Character {
   private accessory?:T.Group;
   get limbPose() { return this.limb?.quaternion.toArray()??[]; }
 
-  constructor(model:GLTF,colour?:number) {
+  constructor(model:GLTF,colour?:number,readonly id:CharacterId='nyet') {
+    this.height=characters[id].height;
     this.rig=clone(model.scene);
-    this.data=template(model);
+    this.data=template(model,this.height);
     const {scale,center,bottom,materials}=this.data;
     this.rig.scale.setScalar(scale);
     this.rig.position.set(-center.x*scale,-bottom*scale,-center.z*scale);
@@ -127,8 +144,9 @@ export class Character {
     this.root.add(this.visual,this.shadow);
     this.limb=this.rig.getObjectByName('mixamorigLeftLeg');
     this.clips=model.animations.map(clip=>({name:clip.name,duration:clip.duration}));
-    if(colour===undefined) this.playgroundRig=new PlaygroundRig(this.root,this.visual);
-    this.animation=new RigAnimation(this.rig,model.animations);
+    if(id==='nyet'&&colour===undefined) this.playgroundRig=new PlaygroundRig(this.root,this.visual);
+    if(id==='noah') relaxArms(this.rig);
+    this.animation=new RigAnimation(this.rig,model.animations,id);
     this.grip=new StoryGrip(this.rig);
     if(colour!==undefined) this.makeScarf(colour);
   }
@@ -157,7 +175,7 @@ export class Character {
     this.visual.rotation.y=facing;
     this.grip.show(prop);
     this.animation.story(pose,dt,pace);
-    if(pose==='sit'||pose==='eat') {
+    if(this.data.floor.length&&(pose==='sit'||pose==='eat')) {
       const frame=T.MathUtils.clamp(this.animation.time/2.966667*seatSamples,0,seatSamples);
       const i=Math.floor(frame);
       this.visual.position.y=-T.MathUtils.lerp(this.data.floor[i],this.data.floor[Math.min(i+1,seatSamples)],frame-i);
@@ -202,5 +220,22 @@ export class Character {
     });
     for(const material of materials) material.dispose();
     this.root.removeFromParent();
+  }
+}
+
+function relaxArms(rig:T.Object3D) {
+  const start=new T.Vector3(),direction=new T.Vector3(),down=new T.Vector3();
+  const orientation=new T.Quaternion(),correction=new T.Quaternion();
+  for(const side of ['Left','Right']) {
+    const arm=rig.getObjectByName('mixamorig'+side+'Arm');
+    const elbow=rig.getObjectByName('mixamorig'+side+'ForeArm');
+    if(!arm?.parent||!elbow) continue;
+    arm.getWorldPosition(start);
+    elbow.getWorldPosition(direction).sub(start).normalize();
+    down.set(Math.sign(direction.x)*.235,-.97,.075).normalize();
+    correction.setFromUnitVectors(direction,down);
+    arm.getWorldQuaternion(orientation).premultiply(correction);
+    arm.parent.getWorldQuaternion(correction).invert();
+    arm.quaternion.copy(correction.multiply(orientation));
   }
 }

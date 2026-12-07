@@ -109,12 +109,13 @@ export class StoryScene {
   private previous?:string;
   private start?:Point;
   private approach:Point;
+  private noahStart?:Point;
   get clips() { return this.cast.map(character=>character.animation.clip); }
   get heldProps() { return this.cast.map(character=>character.heldProp); }
   get names() { return ['Nyet',...friends.map(friend=>friend.name)]; }
 
   constructor(private definition:WorldDefinition,model:GLTF,hero:Character,
-    private ground:(p:Point)=>number,private valid:(p:Point)=>boolean) {
+    private ground:(p:Point)=>number,private valid:(p:Point)=>boolean,private noah?:Character) {
     this.center=definition.destination;
     this.cast=[hero,...friends.map(friend=>new Character(model,friend.colour))];
     this.root.add(this.props,...this.cast.slice(1).map(character=>character.root));
@@ -160,14 +161,30 @@ export class StoryScene {
     this.anchors.forEach((p,i)=>this.cast[i+1].story(p,this.ground(p),yawTo(p,this.center),'stand',undefined,dt));
   }
 
-  begin(position:Point) {
-    this.start={...position};
+  begin(position:Point,nyetCompanion?:Point) {
     const destination=this.at(0,1.75);
-    this.approach=walkLine(position,destination,this.valid)?destination:{...position};
+    this.noahStart=nyetCompanion?{...position}:undefined;
+    const nyet=nyetCompanion??position;
+    const canApproach=walkLine(nyet,destination,this.valid);
+    this.start={...(nyetCompanion&&!canApproach?destination:nyet)};
+    this.approach=canApproach?destination:this.start;
     this.previous=undefined;
   }
 
   update(timeline:Cinematic,dt:number) {
+    this.cast[0].root.visible=true;
+    if(this.noah) {
+      this.noah.root.visible=!!this.noahStart;
+      if(this.noahStart) {
+        const candidates=this.definition.ending==='sandcastle'?[this.at(2.95,3.8),this.at(-4,2.8)]:
+          [this.at(3.95,1.48),this.at(-3.95,1.48)];
+        const from=this.noahStart;
+        const spot=candidates.find(this.valid)??from;
+        const walking=timeline.beat==='arrival'&&walkLine(from,spot,this.valid);
+        const p=walking?{x:lerp(from.x,spot.x,timeline.fraction),z:lerp(from.z,spot.z,timeline.fraction)}:spot;
+        this.noah.story(p,this.ground(p),yawTo(p,walking?spot:this.center),walking?'walk':'stand',undefined,dt);
+      }
+    }
     this.root.visible=true;
     if(this.definition.ending==='friendship') {this.friendship(timeline,dt);return;}
     if(this.definition.ending==='rainbow') {this.restoreTheRainbow(timeline,dt);return;}

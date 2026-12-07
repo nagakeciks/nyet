@@ -1,15 +1,16 @@
 # Nyet's Little Adventure
 
-Nyet's Little Adventure is a gentle 3D adventure game for children ages 4–10. Explore Banana Jungle and share a picnic, gather coconuts for a sandcastle in Sunny Beach, recover the colours of Rainbow Island or guide eight baby dinosaurs home in Dinosaur Land. Happy Playground has a slide, seesaw, double swing and Bubble Play for free play with Noah. Reunited dinosaur families roam across Dinosaur Land together. All five worlds are available immediately and jumping is optional. Noah rides his tricycle in the four story worlds and walks in the playground.
+Nyet's Little Adventure is a gentle 3D adventure game for children ages 4–10. Explore Banana Jungle and share a picnic, gather coconuts for a sandcastle in Sunny Beach, recover the colours of Rainbow Island or guide eight baby dinosaurs home in Dinosaur Land. Happy Playground has a slide, seesaw, double swing and Bubble Play. Reunited dinosaur families roam across Dinosaur Land together. Both characters and all five worlds are available immediately, and jumping is optional.
 
 ## Play
 
 - **Keyboard** uses WASD or the arrow keys. Space jumps, Esc pauses and R opens restart confirmation.
-- **Touch** uses the directional buttons or an optional joystick, plus the jump icon. Play on phones and tablets in landscape. Touch controls support size, opacity and handedness settings.
+- **Character selection** follows Choose Adventure. Play as Nyet or Noah, and use the portrait button to switch during exploration. Noah rides his tricycle as an adventure companion, and Nyet follows on foot when Noah is playing. Both stay on foot at Happy Playground.
+- **Touch** uses the joystick by default, with optional directional buttons and a jump icon. Play on phones and tablets in landscape. Touch controls support size, opacity and handedness settings.
 - **Tap or click** on reachable ground or a collectible to follow a safe path. Manual movement takes over immediately.
 - **Camera** uses Hybrid Smart Follow by default. It may turn during a tap route. Manual motion holds the current view, and Fixed Follow lets you steer the view yourself. Drag horizontally while stationary or use the recenter icon.
-- **Adventure map** opens from the mini-map beneath the upper-right controls. It shows the trails, remaining collectibles or dinosaur families, Noah and the story destination. Open it to pause play while you look around the map.
-- **Hints and saves** use the question-mark button to highlight a collectible, missing baby or family destination on the map, and use per-world checkpoints. Continue Adventure restores the last world. Choose Adventure shows all five worlds and their independent progress. The first run also migrates existing Jungle saves.
+- **Adventure map** opens from the mini-map beneath the upper-right controls. It shows the trails, remaining collectibles or dinosaur families, your adventure buddy and the story destination. Open it to pause play while you look around the map.
+- **Hints and saves** use the question-mark button to highlight a collectible, missing baby or family destination on the map, and use per-world checkpoints. Continue Adventure restores the last world and your saved character. Each world's progress is shared between Nyet and Noah. The first run also migrates existing Jungle saves.
 
 ## Development
 
@@ -33,6 +34,8 @@ npm run dev
 Three.js renders the supplied animated rig in procedural worlds. LocalStorage holds settings and progress, and Web Audio generates music and effects. Auto graphics quality adapts to frame timing. On Low, a simplified contact shadow replaces directional shadows.
 
 Download Adventure on a world card to prepare offline play. **Offline Ready** confirms that world's shared character models, decoder and scene are ready. The menu has its own smaller offline cache. On Android, use the browser’s **Install app** menu. On iPhone or iPad, use **Share** and **Add to Home Screen** in Safari.
+
+[Playable characters](docs/PLAYABLE_CHARACTERS.md)
 
 ## Cloudflare
 

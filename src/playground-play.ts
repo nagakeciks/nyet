@@ -13,7 +13,7 @@ const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const two=[0,1] as const;
 
 export class PlaygroundPlay {
-  readonly companion:PlayerMotion;
+  companion:PlayerMotion;
   phase:ActivityPhase='idle';
   selected?:Activity;
   last?:Activity;
@@ -47,6 +47,12 @@ export class PlaygroundPlay {
   get busy() {return this.phase!=='idle';}
   get onEquipment() {return this.busy&&this.phase!=='approach';}
   get noahPosition() {return this.poses[1]?.position??this.companion.position;}
+
+  setCompanion(actor:PlayerMotion) {
+    this.companion=actor;
+    this.wander.cancel();
+    this.ambient=0;
+  }
 
   reset() {
     this.finish();

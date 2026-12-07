@@ -48,6 +48,7 @@
 .map-player { fill: #723b60; stroke: #fff6ee; stroke-width: .9; stroke-linejoin: round; paint-order: stroke fill; }
 .map-rider { fill: #edf4ff; stroke: #274e77; stroke-width: .72; stroke-linecap: round; stroke-linejoin: round; }
 .map-rider path { fill: none; }
+.map-rider:not([data-cycling]) .map-bike, .map-rider[data-cycling] .map-buddy { display:none; }
 .map-objective circle { fill: #fff0c2; stroke: #765936; stroke-width: .75; }
 .map-objective.ready circle { fill: #ffd662; stroke-width: 1.05; }
 .map-objective .map-friends { stroke: #77523d; fill: #a87854; stroke-width: .65; stroke-linejoin: round; }

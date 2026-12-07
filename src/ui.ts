@@ -12,8 +12,10 @@ import { adventureText, message } from './locale';
 import type { TextKey } from './locale';
 import type { Settings } from './persistence';
 import type { AppStatus, DownloadState, UpdateState } from './pwa';
+import { characterIds, characters, otherCharacter } from './character-id';
+import type { CharacterId } from './character-id';
 
-export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'worlds'|'story'|'error'|'install';
+export type Screen='loading'|'menu'|'game'|'pause'|'settings'|'how'|'confirm'|'victory'|'worlds'|'characters'|'story'|'error'|'install';
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const svg=(body:string)=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
 const direction=(degrees:number)=>svg('<path transform="rotate('+degrees+' 12 12)" d="M6 14l6-6 6 6"/>');
@@ -40,6 +42,8 @@ export class UI {
   private tutorial?:TextKey;
   private application?:AppStatus;
   private world:WorldId='jungle';
+  private pickerWorld:WorldId='jungle';
+  private character:CharacterId='nyet';
   private cards:WorldCard[]=[];
   private stripeIds:ReadonlySet<string>=new Set();
   private restored=false;
@@ -55,7 +59,7 @@ export class UI {
   constructor(private root:HTMLElement,private current:()=>Settings,
     private action:(command:string)=>void,private change:(setting:keyof Settings,value:string)=>void) {
     root.innerHTML=`
-      <canvas id="world" aria-label="Banana Jungle"></canvas>
+      <canvas id="world" tabindex="-1" aria-label="Banana Jungle"></canvas>
       <div id="shade" aria-hidden="true"></div>
       <header class="masthead" id="masthead">
         <div class="wordmark"><img class="brand-icon" src="/icons/favicon-32.png" alt="" width="45" height="45"> Nyet</div>
@@ -67,6 +71,7 @@ export class UI {
         <div class="score"><span class="fruit" aria-hidden="true">🍌</span><div><span id="banana-label"></span><strong id="banana-number"></strong><span id="rainbow-slots" hidden>${stripes.map(({colour})=>'<i style="--stripe:'+colour+'"></i>').join('')}</span><span id="dinosaur-families" hidden></span></div></div>
         <div class="place"><span class="place-leaf" aria-hidden="true">✦</span><div><strong id="zone-name"></strong><span id="zone-score"></span></div></div>
         <div class="hud-actions">
+          <button type="button" class="icon-button character-switch" data-act="switchCharacter" id="character-switch"><img alt="" width="30" height="30"><span></span>${svg('<path d="M4 8h15l-4-4m5 12H5l4 4"/>')}</button>
           <button class="icon-button" data-act="recenter" id="recenter">${svg('<path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4"/><circle cx="12" cy="12" r="3"/>')}</button>
           <button class="icon-button" data-act="hint" id="hint" aria-label="Hint">?</button>
           <button class="icon-button" data-act="sound" id="sound"></button>
@@ -118,6 +123,23 @@ export class UI {
       if(field.dataset.setting==='opacity'||field.dataset.setting==='deadZone') this.change(field.dataset.setting,field.value);
     });
     this.render();
+  }
+
+  characterWorld(id:WorldId) { this.pickerWorld=id; }
+
+  activeCharacter(id:CharacterId) {
+    this.character=id;
+    this.updateLabels();
+  }
+
+  private characterLabels() {
+    const button=el<HTMLButtonElement>('character-switch'),active=characters[this.character];
+    const label=this.t('switchTo',{name:characters[otherCharacter(this.character)].name});
+    const image=button.querySelector('img')!;
+    if(image.getAttribute('src')!==active.portrait) image.src=active.portrait;
+    button.querySelector('span')!.textContent=active.name;
+    button.setAttribute('aria-label',this.t('playingAs',{name:active.name})+'. '+label);
+    button.title=label;
   }
 
   setWorld(id:WorldId,cards:WorldCard[]) {
@@ -282,6 +304,7 @@ export class UI {
     document.documentElement.lang=s.language;
   }
   private updateLabels() {
+    this.characterLabels();
     this.adventureMap.labels();
     const copy=adventureText[this.world],island=this.world==='island';
     const playground=this.world==='playground';
@@ -305,9 +328,10 @@ export class UI {
       return '<span class="family-chip" style="--family:'+families[family].tint+'" title="'+
         this.t('dinoFamilyCount',{family:this.t(family),count})+'">'+dinosaurIcon(family)+'<b>'+count+'/2</b></span>';
     }).join('');
-    el('zone-name').textContent=playground?this.t(this.playSelection?'playingActivity':'playWithNoah',
+    el('zone-name').textContent=playground?this.t(this.playSelection?'playingActivity':this.character==='noah'?'playWithNyet':'playWithNoah',
       {activity:this.playSelection?this.t(this.playSelection):''}):this.t(this.zone);
-    el('zone-score').textContent=playground?(this.playPhase==='approach'?this.t('waitNoah'):this.playSelection==='bubble_play'&&this.playPhase==='play'?this.t('tapBubbles'):this.playSelection?'':this.t('chooseActivity')):island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
+    el('zone-score').textContent=playground?(this.playPhase==='approach'?this.t('waitBuddy',{name:characters[otherCharacter(this.character)].name}):
+      this.playSelection==='bubble_play'&&this.playPhase==='play'?this.t('tapBubbles'):this.playSelection?'':this.t('chooseActivity')):island?this.t(this.restored?'rainbowRestored':this.totals.all===stripes.length?'hillReturn':'stripeMissing'):
       dinosaur?this.t(this.totals.all===8?'friendshipHill':this.following?'dinoFollowing':'dinoFindNext',{count:this.following}):
       this.totals.zone+' / '+this.totals.max+(this.totals.zone===this.totals.max?' ✦':'');
     el('play-actions').hidden=!playground||(!this.playSelection&&!this.playPrevious);
@@ -430,6 +454,16 @@ export class UI {
               '<p>'+this.t('comingSoon')+'</p>')+'</div></article>';
         }).join('');
         panel.innerHTML=this.modal('choose','<div class="world-grid">'+cards+'</div>'+button('back','back','secondary'),'✦');
+        break;
+      }
+      case 'characters': {
+        const cards=characterIds.map(id=>{
+          const {name,portrait,description,play}=characters[id];
+          return `<article class="character-card ${id}"><div class="character-portrait"><img src="${portrait}" alt="" width="320" height="320"></div>`+
+            `<h3>${name}</h3><p>${this.t(description)}</p>${button('play:'+id,play,'primary')}</article>`;
+        }).join('');
+        panel.innerHTML=`<article class="card character-picker"><header><p>${this.t(this.pickerWorld)}</p><h2>${this.t('chooseCharacter')}</h2></header>`+
+          `<div class="character-grid">${cards}</div>${button('back','back','secondary')}</article>`;
         break;
       }
       case 'victory': panel.innerHTML=this.modal(copy.complete,

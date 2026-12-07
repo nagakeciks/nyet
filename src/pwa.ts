@@ -221,14 +221,15 @@ export class Pwa {
   }
 
   async prepare(world:WorldId) {
-    await this.connecting;
     if(!navigator.onLine) {
       await this.refresh();
       return this.status.worlds[world]==='offline';
     }
-    const worker=navigator.serviceWorker?.controller??this.registration?.active;
-    if(worker) void this.download(world);
-    else if(this.registration) void navigator.serviceWorker.ready.then(()=>this.download(world));
+    void this.connecting.then(()=>{
+      const worker=navigator.serviceWorker?.controller??this.registration?.active;
+      if(worker) void this.download(world);
+      else if(this.registration) void navigator.serviceWorker.ready.then(()=>this.download(world));
+    });
     return true;
   }
   download(world:WorldId) {

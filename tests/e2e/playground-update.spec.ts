@@ -15,7 +15,7 @@ for(const activity of ['swing','bubble_play'] as const) test('holds an update du
   const build=async(dir:string)=>(JSON.parse(await readFile(dir+'/version.json','utf8')) as {buildId:string}).buildId;
   const [old,next]=await Promise.all([build(a),build(b)]);
   const origin=await testOrigin(a);
-  const context=await browser.newContext({baseURL:origin.url,viewport:{width:1120,height:672}});
+  const context=await browser.newContext({baseURL:origin.url,viewport:{width:1120,height:540}});
   try {
     const page=await context.newPage();
     await page.addInitScript(()=>{
@@ -29,16 +29,20 @@ for(const activity of ['swing','bubble_play'] as const) test('holds an update du
     await expect(page.locator('#edition')).toHaveText('Game menu available offline',{timeout:45000});
     const current=()=>page.locator('meta[name=nyet-build]').getAttribute('content');
     const waiting=()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration('/'))?.waiting);
-    const read=()=>page.evaluate(()=>(window as unknown as {nyetQA:()=>{world:string;playground:{phase:string;time:number;poses:unknown[]}}}).nyetQA());
+    const character=activity==='bubble_play'?'noah':'nyet';
+    const read=()=>page.evaluate(()=>(window as unknown as {nyetQA:()=>{world:string;activeCharacter:string;playground:{phase:string;time:number;poses:unknown[]}}}).nyetQA());
     const status=(name:string)=>expect.poll(async()=> (await read()).playground?.phase,{timeout:35000}).toBe(name);
     await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();
     await page.getByRole('button',{name:'Play Together'}).click();
+    await page.locator('[data-act="play:'+character+'"]').click();
     await status('idle');
     origin.use(b);
     await page.evaluate(async()=>await (await navigator.serviceWorker.ready).update());
     await expect.poll(waiting,{timeout:25000}).toBe(true);
     const equipmentAt=equipment[activity];
-    const hit=await page.evaluate(([x,z])=>(window as unknown as {nyetProject:(x:number,z:number,y:number)=>{x:number;y:number}}).nyetProject(x,z,1.2),[equipmentAt.x,equipmentAt.z]);
+    const hit=await page.evaluate(([x,z])=>(window as unknown as {nyetProject:(x:number,z:number,y:number)=>{x:number;y:number}}).nyetProject(x,z,1.2),
+      [equipmentAt.x+(activity==='bubble_play'?.75:0),equipmentAt.z]);
+    expect(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,hit)).toBe('world');
     await page.mouse.click(hit.x,hit.y);
     await status('play');
     if(activity==='bubble_play') await expect(page.getByText('Tap the bubbles!')).toBeVisible();
@@ -58,6 +62,7 @@ for(const activity of ['swing','bubble_play'] as const) test('holds an update du
     await expect(page.getByRole('heading',{name:'Adventure Paused'})).toBeVisible({timeout:45000});
     const resumed=await read();
     expect(resumed.world).toBe('playground');
+    expect(resumed.activeCharacter).toBe(character);
     expect(resumed.playground.phase).toBe('idle');
     expect(resumed.playground.poses.every(pose=>!pose)).toBe(true);
     const original=await page.evaluate(()=>JSON.parse(localStorage.getItem('nyet.adventure.v2')!).worlds.jungle.collected);

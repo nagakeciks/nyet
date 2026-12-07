@@ -51,6 +51,7 @@ test('picnic owns five hand props and restores a completed legacy coconut campai
   await page.getByRole('button',{name:'Pause'}).click();
   await page.getByRole('button',{name:'Choose Adventure',exact:true}).click();
   await page.locator('[data-act="select:beach"]').click();
+  await page.locator('[data-act="play:nyet"]').click();
   await expect.poll(async()=> (await state(page)).world).toBe('beach');
   await expect(page.locator('#banana-label')).toHaveText('Coconuts');
   await expect(page.locator('#banana-number')).toHaveText('60 / 60');

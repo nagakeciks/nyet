@@ -25,6 +25,7 @@ test('plays Bubble Play offline, pops with touch, and restores safe exploration'
     await expect(card.locator('[data-offline=offline]')).toBeVisible({timeout:45000});
     await context.setOffline(true);
     await card.getByRole('button',{name:'Play Together'}).tap();
+    await page.locator('[data-act="play:nyet"]').tap();
     await phase('idle');
     await expect(page.locator('#joystick')).toBeVisible();
     const station=equipment.bubble_play;

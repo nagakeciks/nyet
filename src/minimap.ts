@@ -75,7 +75,7 @@ function markup(world:WorldDefinition,map:CollisionMap) {
   return rect({x:0,z:0},x,z,'map-land')+trails+blockers+water+decks+checkpoints+marks+motherMarks+
     '<g class="map-objective" transform="'+translate(world.destination)+'"><circle r="4.65"/>'+
     '<g class="map-friends">'+friends+'</g><g class="map-star">'+star+'</g></g>'+
-    labels+'<g class="map-rider" visibility="hidden">'+bike+'</g><g class="map-player">'+arrow+'</g>'+
+    labels+'<g class="map-rider" visibility="hidden"><g class="map-bike">'+bike+'</g><circle class="map-buddy" r="1.62"/></g><g class="map-player">'+arrow+'</g>'+
     '<g class="map-compass" aria-hidden="true" transform="translate('+(-x+8)+' '+(-z+10)+')">'+
     '<path d="M0-5L2 0 0-1.3-2 0Z"/><path d="M0-.8L2.1.5 0 4-2.1.5Z" fill="#a8884d"/></g>';
 }
@@ -106,6 +106,7 @@ export class AdventureMap {
   private riderText:HTMLElement;
   private lastPlayer='';
   private lastRider='';
+  private cycling=false;
   private hintMarker?:SVGGElement;
 
   highlight(id?:string) {
@@ -174,7 +175,7 @@ export class AdventureMap {
     this.trailText.textContent=this.t(this.world.id==='dinosaur'?'dinoLegend':'mapTrail');
     this.destination.textContent=this.t(adventureText[this.world.id].goal);
     this.destination.hidden=this.world.mode==='free-play'||this.world.id==='dinosaur'&&Number(this.total.dataset.remaining??this.world.items.length)>0;
-    this.riderText.textContent=this.t('mapRider');
+    this.riderText.textContent=this.t(this.cycling?'mapRider':'adventureBuddy');
     this.active?.art.querySelectorAll<SVGTextElement>('[data-zone]').forEach(label=>{
       label.textContent=this.t(label.dataset.zone as TextKey);
     });
@@ -236,14 +237,19 @@ export class AdventureMap {
       marker.toggleAttribute('data-selected',marker.dataset.activity===selected));
   }
 
-  update(position:Point,yaw:number,noah?:Point) {
+  update(position:Point,yaw:number,buddy?:Point,cycling=false) {
     if(!this.active) return;
     const player=translate(position)+' rotate('+round(180-yaw*180/Math.PI)+')';
     if(player!==this.lastPlayer) {
       this.active.player.setAttribute('transform',player);
       this.lastPlayer=player;
     }
-    const rider=noah?translate(noah):'';
+    if(this.cycling!==cycling||!this.lastRider) {
+      this.cycling=cycling;
+      this.active.rider.toggleAttribute('data-cycling',cycling);
+      this.riderText.textContent=this.t(cycling?'mapRider':'adventureBuddy');
+    }
+    const rider=buddy?translate(buddy):'';
     if(rider!==this.lastRider) {
       this.active.rider.setAttribute('visibility',rider?'visible':'hidden');
       if(rider) this.active.rider.setAttribute('transform',rider);

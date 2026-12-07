@@ -16,6 +16,7 @@ test('brings an eight-baby parade home, preserves it across reload, and celebrat
     await expect(page.getByRole('button',{name:'Start Adventure'})).toHaveCount(4);
     await capture('dinosaur-card');
     await page.locator('[data-act="select:dinosaur"]').click();
+    await page.locator('[data-act="play:nyet"]').click();
     await expect(page.locator('#banana-number')).toHaveText('0 / 8',{timeout:45000});
     await expect.poll(async()=> (await status()).dinosaurModels?.length).toBe(12);
     await capture('opening-fern-forest');

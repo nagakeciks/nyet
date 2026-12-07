@@ -65,6 +65,18 @@ export class DinosaurRescue {
   get active() { return this.parade.filter(following); }
   get busy() { return this.actors.some(a=>a.state==='reunion'); }
   get discoveries():BabyId[] { return this.actors.filter(a=>a.state!=='missing').map(a=>a.spec.id); }
+  transferPlayer(player:Point) {
+    this.lastPlayer={...player};
+    this.breadcrumbs.length=0;
+    this.wrong=undefined;
+    for(const baby of this.active) {
+      if(baby.state==='approaching-mother') baby.state='waiting';
+      baby.path=[];
+      baby.goal=baby.reunionSpot=undefined;
+      baby.planIn=baby.stuck=0;
+      baby.bestGap=Infinity;
+    }
+  }
   get obstacles():Footprint[] {
     return [...this.actors.map(a=>({...a.position,radius:families[a.spec.family].babyRadius+.12})),...this.herds.movingFootprints];
   }

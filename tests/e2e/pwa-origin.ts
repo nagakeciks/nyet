@@ -4,7 +4,7 @@ import { stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
 const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css',
-  '.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.jpg':'image/jpeg',
+  '.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp',
   '.ico':'image/x-icon','.wasm':'application/wasm','.glb':'model/gltf-binary'};
 
 export async function testOrigin(initial:string) {

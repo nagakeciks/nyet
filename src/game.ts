@@ -6,7 +6,10 @@ import type { Activity } from './playground-layout';
 import type { PlaygroundWorld } from './playground-world';
 import type { WorldId } from './adventures';
 import { Audio } from './audio';
-import { Character, loadMonkey } from './character';
+import { Character, loadMonkey, loadPlayableNoah } from './character';
+import { CharacterParty } from './character-party';
+import { otherCharacter } from './character-id';
+import type { CharacterId } from './character-id';
 import type { Noah } from './characters/noah/noah';
 import { MovementReference } from './camera';
 import { Cinematic } from './cinematic';
@@ -23,11 +26,11 @@ import { Input, onWorldTap } from './input';
 import type { MovementSource } from './input';
 import { distance, point } from './level';
 import type { BananaSpec, Point } from './level';
-import { Navigation } from './navigation';
+import { Navigation, walkLine } from './navigation';
 import { LandscapeGate } from './orientation';
 import { Adventure, defaults, newProgress, SaveSystem } from './persistence';
 import type { Progress, Settings } from './persistence';
-import { PlayerMotion } from './physics';
+import { noahSpawn } from './playground-layout';
 import { StoryScene } from './story-scene';
 import { UI } from './ui';
 import type { Screen } from './ui';
@@ -43,7 +46,9 @@ export class Game {
   private get map() { return this.maps[this.worldId]; }
   private readonly save=new SaveSystem(storage(),(p,id)=>this.maps[id].valid(p));
   private settings=this.save.settings();
-  private player=new PlayerMotion(this.map);
+  private readonly party=new CharacterParty(this.map);
+  private get player() { return this.party.player; }
+  private get character() { return this.party.activeActor; }
   private readonly destination=new Destination(p=>this.map.valid(p));
   private readonly movementFrame=new MovementReference();
   private readonly effects=new PickupEffects();
@@ -59,9 +64,12 @@ export class Game {
   private playground?:PlaygroundWorld;
   private playCamera=false;
   private rescue?:DinosaurRescue;
-  private character?:Character;
   private model?:GLTF;
   private settingWorld=false;
+  private choosingWorld?:WorldId;
+  private transferring=false;
+  private cycling=false;
+  private mountRetry=0;
   private storyScene?:StoryScene;
   private cinematic?:Cinematic;
   private gameplayYaw=0;
@@ -117,7 +125,11 @@ export class Game {
     window.addEventListener('pagehide',event=>{
       this.cancelAutomation(true);
       this.persist();
-      if(!event.persisted) {this.noahOwner=undefined;this.noah?.dispose();this.dinosaur?.dispose();this.playground?.dispose();cancelAnimationFrame(this.loop);this.view?.dispose();}
+      if(!event.persisted) {
+        this.noahOwner=undefined;this.noah?.dispose();this.dinosaur?.dispose();this.playground?.dispose();
+        this.storyScene?.dispose();Object.values(this.party.actors??{}).forEach(actor=>actor.dispose());
+        cancelAnimationFrame(this.loop);this.view?.dispose();
+      }
     });
     this.ui.canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault();this.persist();this.fail('contextError');
@@ -126,6 +138,9 @@ export class Game {
       nyetProject:(x:number,z:number,offset=0)=>this.view?.project(x,this.map.height(point(x,z))+offset,z),
       nyetQA:()=>({
         world:this.worldId,position:{...this.player.position},velocity:{...this.player.velocity},grounded:this.player.grounded,
+        activeCharacter:this.party.selected,transferring:this.transferring,landed:this.player.landed,
+        buddyPosition:this.buddyPosition,buddyAnimation:this.party.buddyActor?.animationStatus,
+        avatars:this.party.actors&&Object.fromEntries(Object.entries(this.party.actors).map(([id,actor])=>[id,actor.root.visible])),
         screen:this.state,collected:[...this.adventure.ids],checkpoints:[...this.adventure.progress.visited],
         dinosaurs:this.rescue?.actors.map(baby=>({id:baby.spec.id,family:baby.spec.family,position:point(baby.position.x,baby.position.z),
           state:baby.state,speed:baby.speed}))??[],dinosaurModels:this.dinosaur?.models.clips??[],
@@ -135,7 +150,7 @@ export class Game {
           elapsed:this.playground.play.elapsed,angles:this.playground.play.angles,poses:this.playground.play.poses,
           slides:[...this.playground.play.slides],noah:this.playground.play.noahPosition,clip:this.playground.noah.clip,
           clips:this.playground.noah.clips,bubbles:this.playground.bubbleStats}:null,
-        actualMonkey:!!this.character,victory:this.adventure.progress.storyComplete===true,
+        actualMonkey:!!this.party.actors?.nyet,victory:this.adventure.progress.storyComplete===true,
         orientationBlocked:this.orientationBlocked,mapOpen:this.mapOpen,noah:this.noah?.stats,story:this.cinematic?.beat??null,storyTime:this.cinematic?.elapsed??0,
         cast:this.storyScene?.clips??[],props:this.storyScene?.heldProps??[],available:worldIds.filter(released),updateHeld:this.updateHeld,
         fps:this.seconds?this.frames/this.seconds:0,drawCalls:this.view?.renderer.info.render.calls,triangles:this.view?.renderer.info.render.triangles,
@@ -149,7 +164,7 @@ export class Game {
     });
   }
 
-  private canMove() { return this.state==='game'&&!this.orientationBlocked&&!this.mapOpen&&!this.updateHeld; }
+  private canMove() { return this.state==='game'&&!this.orientationBlocked&&!this.mapOpen&&!this.updateHeld&&!this.transferring&&!document.hidden; }
   private syncOrientation() {
     const blocked=this.landscape.blocked;
     this.ui.rotate(blocked);
@@ -181,7 +196,7 @@ export class Game {
 
   appStatus(status:AppStatus) { this.ui.appStatus(status); }
   atUpdatePoint() {
-    return !this.updateHeld&&!this.settingWorld&&!this.mapOpen&&!this.orientationBlocked&&!this.rescue?.busy&&!this.playground?.play.busy&&
+    return !this.updateHeld&&!this.settingWorld&&!this.transferring&&!this.mapOpen&&!this.orientationBlocked&&!this.rescue?.busy&&!this.playground?.play.busy&&
       ['menu','worlds','pause','victory'].includes(this.state);
   }
   async prepareForUpdate(build:string) {
@@ -202,7 +217,7 @@ export class Game {
     if(!this.orientationBlocked&&!this.mapOpen&&!document.hidden) this.audio.resume();
   }
 
-  private async openWorld(id:WorldId) {
+  private async openWorld(id:WorldId,selected=this.settings.activeCharacterId) {
     if(this.settingWorld||!released(id)||this.updateHeld) return false;
     const previous=this.state;
     this.settingWorld=true;
@@ -219,12 +234,13 @@ export class Game {
         try { this.view=new View(this.ui.canvas); }
         catch { this.fail('webglError');return false; }
       }
-      if(!this.model||!this.character) {
-        this.model=await loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);});
+      if(!this.model||!this.party.actors) {
+        const [monkey,noah]=await Promise.all([loadMonkey(value=>{if(this.state==='loading') this.ui.loading(value);}),loadPlayableNoah()]);
         await this.landscape.waitForLandscape();
-        this.character=new Character(this.model);
+        this.model=monkey;
+        this.party.actors={nyet:new Character(monkey),noah:new Character(noah,undefined,'noah')};
         this.destinationRing=this.makeDestinationRing();
-        this.view.scene.add(this.character.root,this.effects.mesh,this.destinationRing);
+        this.view.scene.add(this.party.actors.nyet.root,this.party.actors.noah.root,this.effects.mesh,this.destinationRing);
         this.view.setDistance(this.settings.camera);
         this.view.setMode(this.settings.cameraMode);
         this.view.setQuality(this.settings.quality);
@@ -232,7 +248,8 @@ export class Game {
       this.ui.loading(.92);
       if(!this.world||this.worldId!==id) {
         const dinosaur=id==='dinosaur'?await (await import('./dinosaur-world')).DinosaurWorld.load():undefined;
-        const playground=id==='playground'?await (await import('./playground-world')).PlaygroundWorld.load(this.maps.playground,this.character):undefined;
+        const {nyet,noah}=this.party.actors;
+        const playground=id==='playground'?await (await import('./playground-world')).PlaygroundWorld.load(this.maps.playground,nyet,noah):undefined;
         const next=playground??dinosaur??(id==='island'?new (await import('./island-world')).IslandWorld():
           id==='beach'?new (await import('./beach-world')).BeachWorld():new (await import('./world')).World());
         this.dinosaur?.dispose();
@@ -246,11 +263,10 @@ export class Game {
         if(this.world) disposeScenery(this.world.root);
         this.worldId=id;
         this.world=next;
-        this.player=new PlayerMotion(this.map);
         this.ui.adventureMap.setWorld(this.definition,this.map);
         this.nav=undefined;
         this.storyScene=this.definition.mode==='adventure'?
-          new StoryScene(this.definition,this.model,this.character,this.map.height,p=>this.map.valid(p)):undefined;
+          new StoryScene(this.definition,this.model,nyet,this.map.height,p=>this.map.valid(p),noah):undefined;
         this.view.scene.add(next.root);
         if(this.storyScene) this.view.scene.add(this.storyScene.root);
         this.view.setObstructions(next.cameraObstacles);
@@ -259,6 +275,7 @@ export class Game {
       await this.landscape.waitForLandscape();
       this.world.language(this.settings.language);
       this.root.setAttribute('data-world-live','');
+      this.setActivePreference(selected);
       this.launch(this.save.enter(id));
       this.refreshWorlds();
       return true;
@@ -279,7 +296,86 @@ export class Game {
       if(this.noahOwner!==owner||this.state==='error') return;
       this.noah=new Noah(model,id,map);
       owner.root.add(this.noah.scene);
-    }).catch((error:unknown)=>console.warn('NYET could not load Noah',error));
+      if(this.cycling&&this.adventure.progress.companion?.cycling) this.cycling=this.restoreBike();
+    }).catch((error:unknown)=>{
+      if(this.noahOwner===owner) this.cycling=false;
+      console.warn('NYET could not load Noah’s tricycle',error);
+    });
+  }
+
+  private get buddyPosition() {
+    if(this.playground) return this.playground.play.noahPosition;
+    if(this.cycling) return this.noah?.position;
+    return this.party.buddy.position;
+  }
+
+  private restoreBike() {
+    const buddy=this.party.buddy;
+    return this.noah?.mount(buddy.position,buddy.facing,this.player.position,this.rescue?.obstacles)??false;
+  }
+
+  private setActivePreference(id:CharacterId) {
+    if(this.settings.activeCharacterId!==id) {
+      this.settings={...this.settings,activeCharacterId:id};
+      this.settingsDirty=!this.save.writeSettings(this.settings);
+      if(this.settingsDirty) this.ui.toast('saveProblem');
+    }
+    this.ui.activeCharacter(id);
+  }
+
+  private updateMapMarkers() {
+    this.ui.adventureMap.update(this.player.position,this.player.facing,this.buddyPosition,this.cycling);
+  }
+
+  private switchCharacter() {
+    if(!this.canMove()) return;
+    if(!this.player.grounded||this.player.landed>0||this.rescue?.busy||this.playground?.play.busy) {
+      this.ui.toast('switchBusy');return;
+    }
+    const rider=this.cycling?this.noah:undefined;
+    const bike=rider?.position;
+    const target=bike??this.party.buddy.safe;
+    const obstacles=this.rescue?.obstacles??[];
+    if(!this.map.valid(target)||obstacles.some(o=>distance(target,o)<o.radius+.58)) {
+      this.ui.toast('switchBusy');return;
+    }
+    const from={...this.player.position};
+    const far=distance(from,target)>7||!walkLine(from,target,p=>this.map.valid(p));
+    this.input.reset();this.resetWorldPointer();this.cancelAutomation(true);
+    this.transferring=true;this.cameraTravel=false;this.movementSource='none';
+    this.view?.manualControl(false);this.frameStamp=0;
+    if(far) this.root.setAttribute('data-character-transfer','');
+    const commit=()=>{
+      if(bike&&rider) {
+        this.party.buddy.setPosition(bike);
+        this.party.buddy.facing=rider.roaming.pose.heading;
+      }
+      this.noah?.park();
+      this.cycling=false;
+      this.party.switchToBuddy();
+      this.playground?.play.setCompanion(this.party.buddy);
+      this.setActivePreference(this.party.selected);
+      this.rescue?.transferPlayer(this.player.position);
+      this.hint=undefined;this.ui.adventureMap.highlight();
+      this.endingNearby=distance(this.player.position,this.definition.destination)<2.55;
+      const copy=adventureText[this.worldId];
+      this.ui.setInteraction(this.endingNearby&&this.adventure.remaining===0?
+        this.adventure.progress.storyComplete?'replayStory':copy.interact:undefined);
+      this.updateLocation();this.updateMapMarkers();this.persist(true);
+      this.mountRetry=.9;
+      if(far) this.view?.resumeAt(this.view.yaw);
+      else this.view?.transfer(from);
+      this.transferring=false;
+      this.ui.canvas.focus({preventScroll:true});
+      if(far&&this.canMove()) {
+        this.frameGameplayEntry();
+        this.frameStamp=0;
+      }
+      this.root.removeAttribute('data-character-transfer');
+      this.pwa?.safePoint();
+    };
+    if(far) window.setTimeout(commit,150);
+    else commit();
   }
 
   private refreshWorlds() {
@@ -307,6 +403,11 @@ export class Game {
     if(!force&&!['game','pause','story','victory'].includes(this.state)&&this.panelReturn!=='pause'&&
       this.screenBeforeConfirm!=='pause'&&!(this.state==='worlds'&&this.mapReturn!=='menu')) return true;
     this.adventure.progress.position={...this.player.safe};
+    this.adventure.progress.character=this.party.selected;
+    const buddy=this.buddyPosition;
+    if(buddy&&this.map.valid(buddy)) this.adventure.progress.companion={id:otherCharacter(this.party.selected),
+      position:point(buddy.x,buddy.z),facing:this.cycling?this.noah?.roaming.pose.heading??Math.PI:this.party.buddy.facing,
+      ...(this.cycling?{cycling:true}:{})};
     return this.save.write(this.adventure.progress,this.worldId);
   }
   private launch(progress:Progress) {
@@ -314,8 +415,15 @@ export class Game {
     this.adventure=new Adventure(progress,this.definition);
     this.ui.adventureMap.sync(this.adventure.ids);
     this.syncRainbow();
-    this.player.setPosition(progress.position);
+    const id=this.settings.activeCharacterId;
+    const saved=progress.companion;
+    const cross=progress.character&&progress.character!==id&&saved?.id===id;
     this.playground?.reset();this.playCamera=false;
+    this.party.reset(this.map,id,cross?saved.position:progress.position,cross?
+      {id:otherCharacter(id),position:progress.position,facing:Math.PI}:saved,this.playground&&noahSpawn);
+    this.playground?.play.setCompanion(this.party.buddy);
+    this.cycling=!this.playground&&id==='nyet'&&(!saved||saved.cycling===true)&&!cross;
+    this.mountRetry=0;
     this.syncPlayground();
     if(this.dinosaur) {
       this.rescue=new DinosaurRescue(this.map,this.player.position,progress.discoveredBabies??[],progress.collected);
@@ -329,14 +437,15 @@ export class Game {
     this.panelReturn='menu';this.screenBeforeConfirm='menu';
     this.ui.clearToast();this.ui.teach(undefined);this.ui.setInteraction();
     this.updateLocation();this.show('game');this.frameGameplayEntry();
+    if(this.cycling&&this.noah&&saved?.cycling) this.cycling=this.restoreBike();
     this.setupNoah();
   }
 
   private frameGameplayEntry() {
     if(!this.canMove()||document.hidden||!this.character||!this.view) return;
     const p=this.player.position,floor=this.map.height(p);
-    this.character.update(this.player,floor,0,false,false);
-    this.ui.adventureMap.update(p,this.player.facing,this.playground?.play.noahPosition??this.noah?.position);
+    this.frameActors(0,false);
+    this.updateMapMarkers();
     this.view.frame(p,floor,0,false,this.character.height,this.player.facing);
   }
 
@@ -356,7 +465,7 @@ export class Game {
   }
 
   private command(action:string) {
-    if(this.updateHeld||this.settingWorld) return;
+    if(this.updateHeld||this.settingWorld||this.transferring) return;
     if(action==='retry') {this.show('menu');return;}
     if(this.orientationBlocked) return;
     if(this.mapOpen) {
@@ -380,14 +489,22 @@ export class Game {
     this.audio.start();this.audio.cue('click');
     if(action.startsWith('select:')) {
       const id=action.slice('select:'.length);
-      if(isWorld(id)&&released(id)) {this.landscape.request();void this.openWorld(id);}
+      if(this.state==='worlds'&&isWorld(id)&&released(id)) {
+        this.choosingWorld=id;this.ui.characterWorld(id);this.show('characters');
+      }
+      return;
+    }
+    if(action==='play:nyet'||action==='play:noah') {
+      if(this.state==='characters'&&this.choosingWorld) {
+        this.landscape.request();void this.openWorld(this.choosingWorld,action==='play:nyet'?'nyet':'noah');
+      }
       return;
     }
     switch(action) {
       case 'pause':
         if(this.state==='game') {this.persist();this.show('pause');}
         else if(this.state==='pause') this.show('game');
-        else if(['settings','how','confirm','worlds'].includes(this.state)) this.command('back');
+        else if(['settings','how','confirm','worlds','characters'].includes(this.state)) this.command('back');
         break;
       case 'resume': this.ui.clearToast();this.show('game');break;
       case 'explore':
@@ -417,7 +534,8 @@ export class Game {
       case 'settings': case 'how':
         this.panelReturn=this.state;this.show(action);break;
       case 'back':
-        this.show(this.state==='confirm'?this.screenBeforeConfirm:this.state==='worlds'?this.mapReturn:this.state==='install'?this.installReturn:this.panelReturn);break;
+        this.show(this.state==='characters'?'worlds':this.state==='confirm'?this.screenBeforeConfirm:this.state==='worlds'?this.mapReturn:this.state==='install'?this.installReturn:this.panelReturn);break;
+      case 'switchCharacter': this.switchCharacter();break;
       case 'hint': this.showHint();break;
       case 'stopPlaying': this.playground?.play.stopForManual();this.syncPlayground();break;
       case 'playAgain': {
@@ -558,7 +676,7 @@ export class Game {
     this.dinosaur?.setReady(this.adventure.remaining===0);
   }
   private stepRescue(dt:number,p:Point) {
-    const events=this.rescue?.step(dt,p,this.noah?.footprints)??[];
+    const events=this.rescue?.step(dt,p,this.cycling?this.noah?.footprints:[{...this.party.buddy.position,radius:.65}])??[];
     if(!events.length) return;
     for(const event of events) {
       if(event.kind==='wrong-family') {this.ui.toast('dinoWrong',undefined,2300);continue;}
@@ -582,7 +700,7 @@ export class Game {
   private startStory() {
     if(!this.storyScene||this.definition.mode!=='adventure') return;
     if(this.state!=='victory') this.gameplayYaw=this.view?.yaw??0;
-    this.storyScene.begin(this.player.position);
+    this.storyScene.begin(this.player.position,this.party.selected==='noah'?this.party.buddy.position:undefined);
     this.cinematic=new Cinematic(this.definition.ending);
     this.world?.restoreRainbow?.(0);
     this.hint=undefined;this.ui.adventureMap.highlight();this.ui.story('arrival');this.show('story');this.movementSource='cinematic';
@@ -606,6 +724,33 @@ export class Game {
     const play=this.playground?.play;
     this.ui.playgroundStatus(play?.selected,play?.phase,play?.last);
     this.ui.adventureMap.activity(play?.selected);
+  }
+
+  private stepCompanion(dt:number) {
+    if(this.playground) return;
+    const animals=this.rescue?.obstacles??[];
+    if(this.party.selected==='nyet'&&this.noah&&!this.cycling) {
+      this.mountRetry-=dt;
+      if(this.mountRetry<=0) {
+        this.mountRetry=1.15;
+        this.cycling=this.restoreBike();
+      }
+    }
+    if(this.cycling) this.noah?.update(dt,this.player.position,true,animals);
+    else this.party.follow(dt,animals,p=>this.view?.project(p.x,this.map.height(p)+1,p.z).visible??true);
+  }
+
+  private frameActors(dt:number,menu:boolean) {
+    const active=this.character,buddy=this.party.buddyActor;
+    if(!active||!buddy) return;
+    const activity=this.playground;
+    const placed=activity?.renderRide(this.party.selected,this.state==='game'?dt:0,this.view?.low);
+    active.root.visible=!placed?.[active.id]||active.id==='nyet';
+    buddy.root.visible=!menu&&!this.cycling&&(!placed?.[buddy.id]||buddy.id==='nyet');
+    if(!placed?.[active.id]) active.update(this.player,this.map.height(this.player.position),dt,menu,
+      this.time<this.celebrationUntil||(activity?.play.happy??0)>0);
+    const motion=this.party.buddy;
+    if(buddy.root.visible&&!placed?.[buddy.id]) buddy.update(motion,this.map.height(motion.position),dt,false,(activity?.play.happy??0)>0);
   }
 
   private step(dt:number) {
@@ -644,6 +789,7 @@ export class Game {
     if(effect.landed) this.audio.cue('land');
     const p=this.player.position;
     if(play) {play.idle(dt,p);return;}
+    this.stepCompanion(dt);
     const copy=adventureText[this.worldId];
     this.stepRescue(dt,p);
     for(const item of this.adventure.collectNear(p)) {
@@ -688,21 +834,21 @@ export class Game {
 
   private frame=(stamp:number)=>{
     this.loop=requestAnimationFrame(this.frame);
-    if(document.hidden||this.updateHeld||this.orientationBlocked||this.mapOpen||!this.character||!this.view||!this.world||this.state==='loading') {
+    if(document.hidden||this.updateHeld||this.transferring||this.orientationBlocked||this.mapOpen||!this.character||!this.view||!this.world||this.state==='loading') {
       this.frameStamp=0;return;
     }
     const delta=this.frameStamp?(stamp-this.frameStamp)/1000:1/60;
     const dt=Math.min(.10,delta);
     this.frameStamp=stamp;
-    const menu=this.state==='menu'||this.state==='worlds'&&this.mapReturn==='menu'||(this.state==='how'||this.state==='settings')&&this.panelReturn==='menu';
+    const menu=this.state==='menu'||(this.state==='worlds'||this.state==='characters')&&this.mapReturn==='menu'||
+      (this.state==='how'||this.state==='settings')&&this.panelReturn==='menu';
     const running=this.state==='game'||this.state==='story'||menu;
     this.time+=running?dt:0;
     if(this.state==='game') {this.frames++;this.seconds+=delta;this.view.measure(delta);this.step(dt);}
     const p=this.player.position;
     if(this.state==='game') {
-      this.noah?.update(dt,p,true,this.rescue?.obstacles);
       if(this.rescue) this.ui.adventureMap.familyPositions(this.rescue.herds.mothers);
-      this.ui.adventureMap.update(p,this.player.facing,this.playground?.play.noahPosition??this.noah?.position);
+      this.updateMapMarkers();
     } else if(this.noah&&this.state!=='pause') this.noah.scene.visible=false;
     this.world.update(this.time,p,this.adventure.ids,this.view.low);
     if(this.destinationRing) {
@@ -714,7 +860,7 @@ export class Game {
       }
     }
     this.effects.update(running?dt:0,this.view.camera.quaternion);
-    if(this.cinematic&&this.storyScene&&(this.state==='story'||this.state==='victory'||this.state==='worlds'&&this.mapReturn==='victory')) {
+    if(this.cinematic&&this.storyScene&&(this.state==='story'||this.state==='victory'||(this.state==='worlds'||this.state==='characters')&&this.mapReturn==='victory')) {
       if(this.state==='story'&&this.cinematic.advance(dt)) {
         if(this.cinematic.beat==='complete') this.finishStory();
         else {
@@ -739,8 +885,7 @@ export class Game {
     if(this.dinosaur&&this.rescue) this.dinosaur.models.frame(this.rescue,p,this.map.height,animationDt,this.view.low);
     const floor=this.map.height(p);
     const activity=this.playground;
-    const placed=activity?.renderRide(this.state==='game'?dt:0,this.view.low);
-    if(!placed) this.character.update(this.player,floor,animationDt,menu,this.time<this.celebrationUntil||(activity?.play.happy??0)>0);
+    this.frameActors(animationDt,menu);
     if(activity?.cameraActive&&!menu) {
       this.playCamera=true;
       this.view.cinematic(activity.eye,activity.focus,this.state==='game'?dt:0,false);

@@ -1,21 +1,24 @@
 import * as T from 'three';
 import { motion } from './physics';
+import { characters } from './character-id';
+import type { CharacterId } from './character-id';
 
-export const supplied = {running:'Running',walking:'Walking',jumping:'Jump_Over_Obstacle'} as const;
+export const supplied=characters.nyet.clips;
+export const noahClips=characters.noah.clips;
 export type StoryPose='stand'|'walk'|'sit'|'eat'|'work'|'cheer';
 type Owner='locomotion'|'cinematic'|'playground';
 export type Locomotion='idle'|'walking'|'running'|'jumping'|'celebrating';
 
-export function selectLocomotion(previous:Locomotion,speed:number,jumping:boolean,celebrating:boolean):Locomotion {
+export function selectLocomotion(previous:Locomotion,speed:number,jumping:boolean,celebrating:boolean,id:CharacterId='nyet'):Locomotion {
   if(jumping) return 'jumping';
   if(celebrating && speed<.16) return 'celebrating';
   if(speed<.16) return 'idle';
-  const threshold=previous==='running'?.45:.55;
+  const threshold=(previous==='running'?.45:.55)-(id==='noah'?.10:0);
   return speed>=motion.speed*threshold?'running':'walking';
 }
 
-export function strideRate(state:Locomotion,speed:number) {
-  const reference=state==='running'?5.1:2.25;
+export function strideRate(state:Locomotion,speed:number,id:CharacterId='nyet') {
+  const reference=characters[id].stride[state==='running'?'running':'walking'];
   return T.MathUtils.clamp(speed/reference,.48,1.56);
 }
 
@@ -52,6 +55,27 @@ export function gameplayJump(clip:T.AnimationClip,hip:T.Vector3) {
     return track;
   });
   return new T.AnimationClip(supplied.jumping,.835,tracks);
+}
+
+export function noahJump(clip:T.AnimationClip,hip:T.Vector3) {
+  const duration=.835;
+  const tracks=clip.tracks.map(original=>{
+    const track=original.clone();
+    if(track.name==='mixamorigHips.position') {
+      // Armature units are centimetres. Strip forward travel and the airborne
+      // hip arc while retaining the slight crouch through the landing steps.
+      const rise=[[0,0],[.10,7.91],[.20,17.12],[.30,22.03],[.34,22.68],
+        [.40,21.81],[.50,15.20],[.60,4.34],[.667,0],[.867,0]];
+      for(let i=0;i<track.times.length;i++) {
+        track.values[i*3]=hip.x;
+        track.values[i*3+1]+=hip.y-original.values[1]-interpolate(rise,track.times[i]);
+        track.values[i*3+2]=hip.z;
+      }
+    }
+    track.times=track.times.map(time=>time*duration/clip.duration);
+    return track;
+  });
+  return new T.AnimationClip(clip.name,duration,tracks);
 }
 
 function idleClip(root:T.Object3D) {
@@ -105,7 +129,7 @@ export class RigAnimation {
   get time() { return this.current?.time??0; }
   get rate() { return this.current?.getEffectiveTimeScale() ?? 0; }
 
-  constructor(root:T.Object3D,clips:T.AnimationClip[]) {
+  constructor(root:T.Object3D,clips:T.AnimationClip[],private readonly character:CharacterId='nyet') {
     this.root=root;
     root.traverse(bone=>{
       if(bone instanceof T.Bone) this.neutral.push({bone,rotation:bone.quaternion.clone(),position:bone.position.clone(),scale:bone.scale.clone()});
@@ -114,11 +138,13 @@ export class RigAnimation {
     const hip=root.getObjectByName('mixamorigHips');
     const byName=new Map(clips.map(clip=>[clip.name,clip]));
     const idle=byName.get('Idle')??idleClip(root);
+    const names=characters[character].clips;
+    const jump=character==='noah'?noahJump:gameplayJump;
     this.actions.set('idle',this.mixer.clipAction(idle));
     for(const state of ['walking','running','jumping'] as const) {
-      const clip=byName.get(supplied[state]);
+      const clip=byName.get(names[state]);
       if(!clip) continue;
-      const action=this.mixer.clipAction(state==='jumping'&&hip?gameplayJump(clip,hip.position):clip);
+      const action=this.mixer.clipAction(state==='jumping'&&hip?jump(clip,hip.position):clip);
       if(state==='jumping') {
         action.setLoop(T.LoopOnce,1);
         action.clampWhenFinished=true;
@@ -132,7 +158,7 @@ export class RigAnimation {
       this.storyActions.set('cheer',action);
     }
     this.storyActions.set('stand',this.actions.get('idle')!);
-    this.storyActions.set('work',this.mixer.clipAction(workClip(root)));
+    if(character==='nyet') this.storyActions.set('work',this.mixer.clipAction(workClip(root)));
     this.storyActions.set('walk',this.actions.get('walking')??this.actions.get('idle')!);
     const eating=byName.get('eating');
     if(eating) {
@@ -214,7 +240,7 @@ export class RigAnimation {
 
   update(speed:number,jumping:boolean,celebrating:boolean,dt:number) {
     this.claim('locomotion');
-    const next=selectLocomotion(this.state,speed,jumping,celebrating&&this.actions.has('celebrating'));
+    const next=selectLocomotion(this.state,speed,jumping,celebrating&&this.actions.has('celebrating'),this.character);
     const action=this.actions.get(next)??this.actions.get('idle')!;
     if(this.current!==action) {
       this.outgoing?.stop();
@@ -226,7 +252,7 @@ export class RigAnimation {
       this.current=action;
     }
     this.state=next;
-    if(next==='running'||next==='walking') action.setEffectiveTimeScale(strideRate(next,speed));
+    if(next==='running'||next==='walking') action.setEffectiveTimeScale(strideRate(next,speed,this.character));
     this.mixer.update(dt);
     if(this.outgoing) {
       this.blendLeft-=dt;

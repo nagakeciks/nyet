@@ -92,6 +92,7 @@ test('Malay settings, app manifest, on-demand assets and offline GLB reload',asy
   await page.reload();
   await page.getByRole('button',{name:'Pilih Pengembaraan'}).click();
   await page.locator('[data-act="select:jungle"]').click();
+  await page.locator('[data-act="play:nyet"]').click();
   await expect.poll(async()=> (await snapshot(page)).actualMonkey).toBe(true);
   await expect(page.locator('#hud')).toBeVisible();
   await cross(page,keyboard(page),bananas[0]);
@@ -108,7 +109,7 @@ test.describe('model failure',()=>{
   await expect(page.getByText('This adventure couldn’t load. Check your connection and try again.')).toBeVisible({timeout:30000});
   expect((await snapshot(page)).actualMonkey).toBe(false);
   await page.unroute('**/assets/models/monkey-draco.glb');
-  await page.locator('[data-act="select:jungle"]').click();
+  await page.locator('[data-act="play:nyet"]').click();
   await expect.poll(async()=> (await snapshot(page)).actualMonkey).toBe(true);
   });
 });

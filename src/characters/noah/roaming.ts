@@ -8,7 +8,7 @@ import type { Point,ZoneId } from '../../level';
 import type { CollisionMap } from '../../physics';
 import { rng } from '../../scenery-data';
 import { cyclingGeometry } from './RuntimeCycling.mjs';
-import { advanceBike,ahead,BikeSearch,rearAxleOffset,riderScale,validBike } from './bike-path';
+import { advanceBike,ahead,bikeFootprints,BikeSearch,rearAxleOffset,riderScale,validBike } from './bike-path';
 import type { BikeLeg,BikePose } from './bike-path';
 
 type Waypoint=Point & {id:string;zone:ZoneId};
@@ -67,6 +67,22 @@ export class Roaming {
   get visitedZones() { return [...new Set(this.visits.map(p=>p.zone))]; }
 
   private safe=(p:BikePose)=>distance(p,this.goal)>9&&validBike(this.map,p);
+
+  mount(position:Point,facing:number,player:Point,animals:readonly Footprint[]) {
+    for(const offset of [0,.65,-.65,1.35,-1.35,Math.PI]) {
+      const heading=facing+offset;
+      const pose={...ahead({...position,heading},-rearAxleOffset),heading};
+      if(!this.safe(pose)||bikeFootprints(pose).some(p=>distance(p,player)<p.radius+.8||
+        animals.some(animal=>distance(p,animal)<p.radius+animal.radius))) continue;
+      this.pose=pose;
+      this.speed=this.steer=this.pause=0;
+      this.path=[];this.target=this.search=undefined;
+      this.failed.clear();this.exhausted=this.detour=false;
+      this.state='planning';
+      return true;
+    }
+    return false;
+  }
 
   private plan(player:Point,animals:readonly Footprint[]) {
     const last=this.visits[this.visits.length-1];

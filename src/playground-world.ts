@@ -5,6 +5,7 @@ import { Batch, cube, disc, sphere, stone, trunk } from './art';
 import { CameraObstacles, FoliagePart } from './camera-obstacles';
 import { PlaygroundBubbles } from './playground-bubbles';
 import type { View } from './view';
+import type { CharacterId } from './character-id';
 import type { Character } from './character';
 import { distance, point } from './level';
 import type { Point } from './level';
@@ -194,11 +195,11 @@ export class PlaygroundWorld {
   private readonly axis=new T.Vector3();
   private readonly blow=new T.Vector3(.09,.26,1).normalize();
 
-  static async load(map:CollisionMap,hero:Character) {
-    return new PlaygroundWorld(map,hero,await FootNoah.load());
+  static async load(map:CollisionMap,hero:Character,walkingNoah:Character) {
+    return new PlaygroundWorld(map,hero,await FootNoah.load(),walkingNoah);
   }
 
-  constructor(map:CollisionMap,private readonly hero:Character,readonly noah:FootNoah) {
+  constructor(map:CollisionMap,private readonly hero:Character,readonly noah:FootNoah,walkingNoah:Character) {
     this.play=new PlaygroundPlay(map);
     if(!hero.playgroundRig) throw new Error('Missing Nyet playground rig');
     this.heroRig=hero.playgroundRig;
@@ -227,7 +228,7 @@ export class PlaygroundWorld {
     });
     this.parkWands();
     this.scenery();
-    this.bubbleForeground=[hero.root,...this.root.children.filter(child=>child!==this.bubbleFx.bubbles&&child!==this.bubbleFx.bursts)];
+    this.bubbleForeground=[hero.root,walkingNoah.root,...this.root.children.filter(child=>child!==this.bubbleFx.bubbles&&child!==this.bubbleFx.bursts)];
   }
 
   private scenery() {
@@ -285,25 +286,26 @@ export class PlaygroundWorld {
     this.hero.releasePlayground();
   }
 
-  renderRide(dt:number,low=false) {
+  renderRide(active:CharacterId,dt:number,low=false) {
     const play=this.play;
     this.hinge.rotation.z=play.selected==='seesaw'?play.angles[0]:0;
     this.swings.forEach((s,i)=>s.rotation.x=play.selected==='swing'?play.angles[i]:0);
-    const monkey=play.poses[0],noah=play.poses[1];
+    const nyetSlot=active==='nyet'?0:1;
+    const monkey=play.poses[nyetSlot],noah=play.poses[1-nyetSlot];
     if(monkey) this.hero.ride(monkey,dt);
     else this.hero.releasePlayground();
 
-    const rem=play.companion;
-    if(noah?.cadence) this.noah.place(noah.position,noah.yaw,noah.cadence,dt);
+    this.noah.root.visible=!!noah;
+    if(noah?.cadence!==undefined) this.noah.place(noah.position,noah.yaw,noah.cadence,dt);
     else if(noah) this.noah.ride(noah,play.phase==='climb'?'Climb_Steps':
       play.selected==='slide'?'Slide_Seated':play.selected==='swing'?'Swing_Seated':play.selected==='bubble_play'?'Bubble_Wand':'Seesaw_Seated');
-    else this.noah.place(rem.position,rem.facing,Math.hypot(rem.velocity.x,rem.velocity.z),dt,play.happy>0);
-    this.bubbleFrame(dt,low);
+    else this.noah.place(play.companion.position,play.companion.facing,0,0);
+    this.bubbleFrame(nyetSlot,dt,low);
     if(play.selected) {
       const spec=equipment[play.selected],eye=worldPlace(play.selected,spec.eye),look=worldPlace(play.selected,spec.look);
       this.eye.set(eye.x,eye.y,eye.z);this.focus.set(look.x,look.y,look.z);
     }
-    return !!monkey;
+    return {nyet:!!monkey,noah:!!noah};
   }
 
   private parkWands() {
@@ -315,20 +317,20 @@ export class PlaygroundWorld {
     }
   }
 
-  private bubbleFrame(dt:number,low:boolean) {
+  private bubbleFrame(nyetSlot:Rider,dt:number,low:boolean) {
     const playing=this.play.selected==='bubble_play'&&this.play.onEquipment;
     if(!playing) {
       this.parkWands();this.bubbleFx.clear();this.cycles.fill(-1);
       return;
     }
-    for(const i of [0,1] as const) this.updateWand(i,dt,low);
+    for(const i of [0,1] as const) this.updateWand(i,nyetSlot,dt,low);
     if(dt>0) this.bubbleFx.step(dt,low);
   }
 
-  private updateWand(i:Rider,dt:number,low:boolean) {
+  private updateWand(i:Rider,nyetSlot:Rider,dt:number,low:boolean) {
     const prop=this.wands[i],pose=this.play.poses[i],wand=pose?.wand;
     if(!wand) return;
-    const rig=i===0?this.heroRig:this.noah;
+    const rig=i===nyetSlot?this.heroRig:this.noah;
     rig.wandGrip(prop.position);
     const weight=pose.poseBlend??1;
     const jar=bubbleJar(i),parked=worldPlace('bubble_play',{...jar,y:jar.y+.46});
@@ -345,7 +347,7 @@ export class PlaygroundWorld {
 
   popBubble(x:number,y:number,view:View) {
     return this.play.selected==='bubble_play'&&this.play.phase==='play'&&
-      this.bubbleFx.pop(x,y,view,this.bubbleForeground);
+      this.bubbleFx.pop(x,y,view,this.bubbleForeground.filter(object=>object.visible));
   }
 
   get bubbleStats() {

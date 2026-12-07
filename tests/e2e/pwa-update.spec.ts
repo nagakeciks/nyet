@@ -50,6 +50,7 @@ test('two real workers preserve four saves and wait for every tab, including a f
     await second.getByRole('button',{name:'Choose Adventure',exact:true}).click();
     const beach=second.locator('.world-card').filter({has:second.getByRole('heading',{name:'Sunny Beach'})});
     await beach.getByRole('button',{name:'Continue Adventure'}).click();
+    await second.locator('[data-act="play:nyet"]').click();
     await expect(second.locator('#banana-number')).toHaveText('60 / 60',{timeout:45000});
     await expect(second.locator('#story-interact')).toBeVisible();
 
@@ -118,6 +119,7 @@ test('two real workers preserve four saves and wait for every tab, including a f
     await first.screenshot({path:info.outputPath('updated-and-restored.png')});
     await first.getByRole('button',{name:'Choose Adventure',exact:true}).click();
     await first.locator('[data-act="select:dinosaur"]').click();
+    await first.locator('[data-act="play:nyet"]').click();
     await expect(first.locator('#banana-number')).toHaveText('1 / 8',{timeout:45000});
     const restored=(await snapshot(first)).dinosaurs;
     expect(restored?.find(baby=>baby.id===babies[2].id)?.state).toBe('waiting');

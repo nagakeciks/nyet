@@ -171,6 +171,9 @@ export class View {
   }
 
   resumeAt(yaw:number) { this.snap();this.heading.interrupt(yaw); }
+  private transferFrom?:Point & {y:number};
+  private transferTime=0;
+  transfer(from:Point & {y:number}) { this.transferFrom=from;this.transferTime=0; }
   setObstructions(obstacles:CameraObstacles) { this.obstacles=obstacles; }
   setMode(mode:CameraMode) { this.heading.mode=mode; }
   recenter() { if(!this.manual) { this.heading.interrupt(this.yaw); this.orbitOffset=0; this.heading.recenter(); } }
@@ -293,6 +296,15 @@ export class View {
   }
 
   frame(p:Point & { y:number },floor:number,dt:number,menu:boolean,height=2.27,facing=Math.PI,travelling=false) {
+    if(this.first||menu) this.transferFrom=undefined;
+    if(this.transferFrom) {
+      this.transferTime+=dt;
+      const mix=T.MathUtils.smoothstep(this.transferTime,0,.36);
+      const from=this.transferFrom;
+      p={x:T.MathUtils.lerp(from.x,p.x,mix),y:T.MathUtils.lerp(from.y,p.y,mix),z:T.MathUtils.lerp(from.z,p.z,mix)};
+      floor=T.MathUtils.lerp(this.ground(from),floor,mix);
+      if(mix===1) this.transferFrom=undefined;
+    }
     const portrait=this.size.h>this.size.w;
     let fov=menu?(portrait?49:46):(portrait?53:50);
     if(menu) {

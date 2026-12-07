@@ -1,0 +1,62 @@
+.character-picker.card {
+  width: min(660px,100%);
+  max-width: none;
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  justify-items: center;
+  gap: clamp(7px,2dvh,18px);
+  padding: clamp(12px,3dvh,28px) clamp(12px,3vw,30px);
+  overflow: auto;
+}
+.character-picker header p { margin: 0 0 3px; font-weight: 800; color: #7c5325; }
+.character-picker header h2 { margin: 0; font-size: clamp(1.15rem,4dvh,2.1rem); }
+.character-grid { width: 100%; min-height: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(7px,2vw,18px); }
+.character-card {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0,1fr) auto auto auto;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 8px 10px;
+  border-radius: 17px;
+  border: 1px solid #c5b576;
+  background: #fff6d8;
+}
+.character-card h3 { margin: 0; font-size: clamp(1rem,3.9dvh,1.35rem); }
+.character-card p { margin: 0; color: #46593d; line-height: 1.16; font-size: clamp(.73rem,2.6dvh,.93rem); }
+.character-portrait { height: clamp(62px,30dvh,177px); max-height: 100%; width: 100%; overflow: hidden; border-radius: 12px; background: #d3e8aa; }
+.character-card.noah .character-portrait { background: #f7d193; }
+.character-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.character-picker .action { min-height: 44px; max-width: 100%; padding: 5px 11px; line-height: 1.08; }
+.character-picker > .action { min-width: 95px; }
+.hud-actions .character-switch {
+  display: inline-flex;
+  width: auto;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 4px 8px;
+  justify-content: center;
+  gap: 5px;
+  font-size: .83rem;
+}
+.character-switch img { object-fit: contain; border-radius: 8px; background: #dce5b1; }
+.character-switch svg { width: 18px; height: 18px; }
+[data-screen=characters] #toast.shown { display: block; z-index: 5; }
+[data-screen=game] #world { transition: opacity .15s ease; }
+[data-screen=game][data-character-transfer] #world { opacity: 0; }
+@media (max-width: 600px) {
+  .hud-actions .character-switch { padding: 2px 4px; gap: 1px; }
+  .character-switch span { display: none; }
+  .character-switch img { width: 24px; height: 24px; }
+  .character-switch svg { width: 13px; height: 13px; }
+}
+@media (max-height: 375px) and (orientation: landscape) {
+  .character-card { gap: 3px; padding-bottom: 5px; }
+  .character-portrait { height: clamp(58px,26dvh,98px); }
+  .character-card h3 { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-screen=game] #world { transition: none; }
+}

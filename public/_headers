@@ -17,6 +17,11 @@
   Cache-Control: public, max-age=0, must-revalidate
 /assets/brand/*
   Cache-Control: public, max-age=0, must-revalidate
+/assets/portraits/*
+  Cache-Control: public, max-age=0, must-revalidate
+/assets/characters/noah/Noah.glb
+  Content-Type: model/gltf-binary
+  Cache-Control: public, max-age=0, must-revalidate
 /assets/characters/noah/Noah_Playground.glb
   Content-Type: model/gltf-binary
   Cache-Control: public, max-age=0, must-revalidate

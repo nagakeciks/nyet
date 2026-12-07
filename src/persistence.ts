@@ -6,6 +6,9 @@ import type { WorldDefinition, WorldId } from './adventures';
 import type { Point, ZoneId } from './level';
 import { motion } from './physics';
 import type { CameraMode } from './camera';
+import { characterIds } from './character-id';
+import type { CharacterId } from './character-id';
+import type { CompanionSave } from './character-party';
 
 export type Language = 'en' | 'ms';
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
@@ -15,11 +18,12 @@ export interface Settings {
   controls: 'joystick' | 'buttons'; size: 'small' | 'medium' | 'large';
   opacity: number; deadZone: number; leftHanded: boolean; quality: Quality;
   tapMove: boolean; camera: CameraDistance; cameraMode:CameraMode; cameraDrag:boolean;
+  activeCharacterId:CharacterId;
 }
 export const defaults: Settings = {
   language:'en', music:true, effects:true, controls:'joystick', size:'medium',
   opacity:.94, deadZone:.15, leftHanded:false, quality:'auto',
-  tapMove:true, camera:'normal', cameraMode:'smart', cameraDrag:true
+  tapMove:true, camera:'normal', cameraMode:'smart', cameraDrag:true, activeCharacterId:'nyet'
 };
 
 interface StoragePort { getItem(key: string): string|null; setItem(key: string, value: string): void; removeItem(key: string): void }
@@ -39,6 +43,8 @@ export interface Progress {
   lastPlayedAt?:number;
   run?:string;
   discoveredBabies?:string[];
+  character?:CharacterId;
+  companion?:CompanionSave;
 }
 export const newProgress=(world:WorldId='jungle'):Progress=>({
   version:1,position:{...adventures[world].spawn},checkpoint:null,visited:[],collected:[],victory:false
@@ -69,10 +75,17 @@ export class SaveSystem {
     const position=raw.position&&this.valid(raw.position,world)?raw.position:fallback;
     const full=definition.mode==='adventure'&&collected.length===definition.items.length;
     const discovered=world==='dinosaur'&&Array.isArray(raw.discoveredBabies)?raw.discoveredBabies.filter(id=>babyIds.has(id)):[];
+    const buddy=raw.companion;
+    const companion=buddy&&characterIds.includes(buddy.id)&&buddy.position&&this.valid(buddy.position,world) ? {
+      id:buddy.id,position:{x:buddy.position.x,z:buddy.position.z},facing:Number.isFinite(buddy.facing)?buddy.facing:Math.PI,
+      ...(buddy.id==='noah'&&world!=='playground'&&buddy.cycling===true?{cycling:true as const}:{})
+    }:undefined;
     return {version:1,position:{x:position.x,z:position.z},checkpoint,visited,collected,
       ...(world==='dinosaur'?{discoveredBabies:[...new Set([...discovered,...collected])]}:{}),
       ...(typeof raw.lastPlayedAt==='number'&&Number.isFinite(raw.lastPlayedAt)?{lastPlayedAt:raw.lastPlayedAt}:{}),
       ...(typeof raw.run==='string'?{run:raw.run}:{}),
+      ...(raw.character&&characterIds.includes(raw.character)?{character:raw.character}:{}),
+      ...(companion?{companion}:{}),
       victory:raw.victory===true&&full,...(raw.storyComplete===true&&full?{storyComplete:true}:{})};
   }
 
@@ -179,6 +192,7 @@ export class SaveSystem {
         opacity: typeof raw.opacity==='number' && Number.isFinite(raw.opacity) ? Math.max(.4,Math.min(1,raw.opacity)) : defaults.opacity,
         deadZone: typeof raw.deadZone==='number' && Number.isFinite(raw.deadZone) ? Math.max(.04,Math.min(.35,raw.deadZone)) : defaults.deadZone,
         tapMove:raw.tapMove!==false, camera:raw.camera==='close'||raw.camera==='wide'?raw.camera:'normal',
+        activeCharacterId:raw.activeCharacterId==='noah'?'noah':'nyet',
         cameraMode:raw.cameraMode==='fixed'?'fixed':'smart', cameraDrag:raw.cameraDrag!==false,
         leftHanded:raw.leftHanded===true, music:raw.music!==false, effects:raw.effects!==false,
         quality: raw.quality==='low'||raw.quality==='medium'||raw.quality==='high' ? raw.quality : 'auto'
