@@ -24,3 +24,11 @@ The recorded stress run in `test-results/swing-final` verified 50 movement-to-id
 TypeScript, ESLint, 57 Vitest tests and 29 Playwright browser cases passed. Coverage included the full Dinosaur Land campaign, the picnic-to-exploration handoff, both control schemes, each Playground activity, paused and offline saves, and updates deferred across equipment use. A separate rendered tap-to-move check confirmed neutral Idle after arriving. An installed Chromium PWA with mobile viewport emulation upgraded once and reopened offline with its save. The final production build is 0.5.1, fingerprint `0ce578cf51f9a7b2`. An independent build matched all 47 files byte for byte. Wrangler validated the authorized account and passed its dry run.
 
 Physical-device testing remains unverified. Mobile coverage used desktop browser emulation with real pointer and touch input.
+
+## Production — PASS
+
+The Cloudflare Worker deployed build `0ce578cf51f9a7b2` as version `dee2c29c-195e-475c-b471-c546e71f1bbc` from code commit `d691ffd7dd75e2a0209552533deeecb44889b38b`. The custom domain and Worker endpoint served the expected build and 40 verified runtime assets each.
+
+The live WebKit canary upgraded from 0.5.0 with one automatic reload, retained existing Jungle and Dinosaur Land records, and stood correctly when it entered Dinosaur Land. It then entered a swing and switched directly back to Dinosaur Land while the swing was active. Joystick movement and release left a single fully weighted Idle action and the imported standing transforms. The production proof and screenshots are in `test-results/swing-production`.
+
+[Production game](https://nyet.nagakeciks.my/) · [Worker](https://nyet.nagakeciks.workers.dev/) · [Code commit](https://github.com/nagakeciks/nyet/commit/d691ffd7dd75e2a0209552533deeecb44889b38b)
