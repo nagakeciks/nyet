@@ -142,7 +142,7 @@ export class Game {
         viewport:this.view?.viewportStats,camera:this.view?.cameraStats,movementSource:this.movementSource,facing:this.player.facing,quality:this.view?.low?'low':'standard',
         destinationMarker:this.destinationRing?.visible??false,hint:this.hint?.points.map(p=>({...p}))??[],destination:this.destination.target?{...this.destination.target}:null,
         clips:this.character?.clips??[],clip:this.character?.animation.clip,playbackRate:this.character?.animation.rate,
-        limbPose:this.character?.limbPose,
+        limbPose:this.character?.limbPose,animation:this.character?.animationStatus,
         projectedHeight:this.character&&this.view?this.view.project(this.player.position.x,this.player.position.y,this.player.position.z).y-
           this.view.project(this.player.position.x,this.player.position.y+this.character.height,this.player.position.z).y:0
       })

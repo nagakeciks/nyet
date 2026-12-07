@@ -15,6 +15,7 @@ export interface Snapshot {
   world:WorldId;
   dinosaurs?:{id:string;state:string;position:Point}[];dinosaurModels?:{id:string;clip:string;height:number;visible:boolean}[]; orientationBlocked:boolean; story:string|null; storyTime:number; cast:string[];
   castle:number; available:string[]; camera:{yaw:number};
+  animation?:{owner:string;bones:{angle:number;offset:number;scaleDelta:number}[]};
 }
 export async function snapshot(page:Page):Promise<Snapshot> {
   return page.evaluate(()=> (window as unknown as {nyetQA:()=>Snapshot}).nyetQA());

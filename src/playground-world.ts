@@ -193,7 +193,6 @@ export class PlaygroundWorld {
   private readonly ring=new T.Vector3();
   private readonly axis=new T.Vector3();
   private readonly blow=new T.Vector3(.09,.26,1).normalize();
-  private heroPosed=false;
 
   static async load(map:CollisionMap,hero:Character) {
     return new PlaygroundWorld(map,hero,await FootNoah.load());
@@ -283,7 +282,7 @@ export class PlaygroundWorld {
     this.cycles.fill(-1);
     this.parkWands();
     this.noah.place(this.play.companion.position,this.play.companion.facing,0,0);
-    this.heroPosed=false;
+    this.hero.releasePlayground();
   }
 
   renderRide(dt:number,low=false) {
@@ -291,14 +290,8 @@ export class PlaygroundWorld {
     this.hinge.rotation.z=play.selected==='seesaw'?play.angles[0]:0;
     this.swings.forEach((s,i)=>s.rotation.x=play.selected==='swing'?play.angles[i]:0);
     const monkey=play.poses[0],noah=play.poses[1];
-    if(monkey?.cadence) {
-      this.heroPosed=false;
-      this.hero.story(monkey.position,monkey.position.y,monkey.yaw,'walk',undefined,dt,monkey.cadence/2.5);
-    } else if(monkey) {
-      if(!this.heroPosed) {this.hero.story(monkey.position,monkey.position.y,monkey.yaw,'stand',undefined,0);this.heroPosed=true;}
-      this.heroRig.apply(monkey);
-      this.hero.alignGroundShadow(0);
-    } else this.heroPosed=false;
+    if(monkey) this.hero.ride(monkey,dt);
+    else this.hero.releasePlayground();
 
     const rem=play.companion;
     if(noah?.cadence) this.noah.place(noah.position,noah.yaw,noah.cadence,dt);
@@ -371,5 +364,8 @@ export class PlaygroundWorld {
     }
   }
 
-  dispose() {this.bubbleFx.dispose();this.noah.dispose();}
+  dispose() {
+    this.hero.releasePlayground();
+    this.bubbleFx.dispose();this.noah.dispose();
+  }
 }

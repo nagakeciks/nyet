@@ -9,6 +9,7 @@ interface Rest {
   bone:T.Bone;
   rotation:T.Quaternion;
   position:T.Vector3;
+  scale:T.Vector3;
 }
 
 export class PlaygroundRig {
@@ -51,9 +52,15 @@ export class PlaygroundRig {
     this.arms=[chain('Left','Arm','ForeArm','Hand'),chain('Right','Arm','ForeArm','Hand')];
     this.legs=[chain('Left','UpLeg','Leg','Foot'),chain('Right','UpLeg','Leg','Foot')];
     root.updateWorldMatrix(true,true);
-    this.rest=skeleton.bones.map(bone=>({bone,rotation:bone.quaternion.clone(),position:bone.position.clone()}));
+    this.rest=skeleton.bones.map(bone=>({bone,rotation:bone.quaternion.clone(),position:bone.position.clone(),scale:bone.scale.clone()}));
     this.hipOffset=root.worldToLocal(this.hips.getWorldPosition(new T.Vector3()));
     this.footRotation=[this.legs[0][2].getWorldQuaternion(new T.Quaternion()),this.legs[1][2].getWorldQuaternion(new T.Quaternion())];
+  }
+
+  restore() {
+    for(const {bone,rotation,position,scale} of this.rest) {
+      bone.quaternion.copy(rotation);bone.position.copy(position);bone.scale.copy(scale);
+    }
   }
 
   apply(pose:RidePose) {
@@ -63,7 +70,7 @@ export class PlaygroundRig {
     this.visual.rotation.y=pose.yaw;
     const offset=this.hipOffset.clone().applyQuaternion(this.yaw).multiplyScalar(hipWeight);
     this.root.position.set(pose.position.x-offset.x,pose.position.y+(pose.seated?.16*hipWeight:0)-offset.y,pose.position.z-offset.z);
-    for(const {bone,rotation,position} of this.rest) {bone.quaternion.copy(rotation);bone.position.copy(position);}
+    this.restore();
     this.root.updateMatrixWorld(true);
     if(pose.headPitch) {
       this.head.parent!.getWorldQuaternion(this.parent).invert();

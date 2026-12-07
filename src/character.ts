@@ -7,6 +7,7 @@ import { RigAnimation, supplied } from './animation';
 import type { StoryPose } from './animation';
 import type { Point } from './level';
 import type { PlayerMotion } from './physics';
+import type { RidePose } from './playground-layout';
 import { PlaygroundRig } from './playground-rig';
 import { StoryGrip } from './story-props';
 import type { StoryProp } from './story-props';
@@ -173,7 +174,23 @@ export class Character {
     this.animation.update(speed,!menu&&(!m.grounded||m.landed>.025),celebrating,dt);
   }
 
-  alignGroundShadow(floor:number) {this.shadow.position.y=floor-this.root.position.y+.035;}
+  ride(pose:RidePose,dt:number) {
+    this.grip.show();
+    this.visual.position.y=0;
+    this.animation.playground(dt,pose.cadence===undefined?undefined:pose.cadence/2.5);
+    if(pose.cadence===undefined) this.playgroundRig!.apply(pose);
+    else {
+      this.root.position.set(pose.position.x,pose.position.y,pose.position.z);
+      this.visual.rotation.y=pose.yaw;
+    }
+    this.shadow.position.y=.035-this.root.position.y;
+  }
+
+  releasePlayground() {this.animation.releasePlayground();}
+
+  get animationStatus() {
+    return {...this.animation.diagnostics,root:this.root.position.toArray(),visualY:this.visual.position.y};
+  }
 
   dispose() {
     this.animation.dispose();

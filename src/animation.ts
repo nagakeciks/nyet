@@ -3,6 +3,7 @@ import { motion } from './physics';
 
 export const supplied = {running:'Running',walking:'Walking',jumping:'Jump_Over_Obstacle'} as const;
 export type StoryPose='stand'|'walk'|'sit'|'eat'|'work'|'cheer';
+type Owner='locomotion'|'cinematic'|'playground';
 export type Locomotion='idle'|'walking'|'running'|'jumping'|'celebrating';
 
 export function selectLocomotion(previous:Locomotion,speed:number,jumping:boolean,celebrating:boolean):Locomotion {
@@ -94,6 +95,8 @@ export class RigAnimation {
   private readonly actions=new Map<Locomotion,T.AnimationAction>();
   private readonly storyActions=new Map<StoryPose,T.AnimationAction>();
   private readonly root:T.Object3D;
+  private readonly neutral:{bone:T.Bone;rotation:T.Quaternion;position:T.Vector3;scale:T.Vector3}[]=[];
+  private owner:Owner='locomotion';
   private current?:T.AnimationAction;
   private outgoing?:T.AnimationAction;
   private blendLeft=0;
@@ -104,6 +107,9 @@ export class RigAnimation {
 
   constructor(root:T.Object3D,clips:T.AnimationClip[]) {
     this.root=root;
+    root.traverse(bone=>{
+      if(bone instanceof T.Bone) this.neutral.push({bone,rotation:bone.quaternion.clone(),position:bone.position.clone(),scale:bone.scale.clone()});
+    });
     this.mixer=new T.AnimationMixer(root);
     const hip=root.getObjectByName('mixamorigHips');
     const byName=new Map(clips.map(clip=>[clip.name,clip]));
@@ -144,7 +150,42 @@ export class RigAnimation {
     }
   }
 
+  private resetPose() {
+    this.mixer.stopAllAction();
+    this.current=this.outgoing=undefined;
+    this.blendLeft=0;
+    this.state='idle';
+    // The sparse Idle only animates the head and spine. Its untracked joints
+    // must start from the imported pose before any action saves a baseline.
+    for(const {bone,rotation,position,scale} of this.neutral) {
+      bone.quaternion.copy(rotation);
+      bone.position.copy(position);
+      bone.scale.copy(scale);
+    }
+  }
+
+  private claim(owner:Owner) {
+    if(this.owner===owner) return;
+    this.resetPose();
+    this.owner=owner;
+  }
+
+  playground(dt:number,pace?:number) {
+    this.claim('playground');
+    if(pace!==undefined) this.playStory('walk',dt,pace);
+    else if(this.current) this.resetPose();
+  }
+
+  releasePlayground() {
+    if(this.owner==='playground') this.claim('locomotion');
+  }
+
   story(pose:StoryPose,dt:number,pace:number) {
+    this.claim('cinematic');
+    this.playStory(pose,dt,pace);
+  }
+
+  private playStory(pose:StoryPose,dt:number,pace:number) {
     const action=this.storyActions.get(pose)??this.storyActions.get('stand')!;
     if(this.current!==action) {
       this.outgoing?.stop();
@@ -158,7 +199,21 @@ export class RigAnimation {
 
   dispose() { this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root); }
 
+  get diagnostics() {
+    const joint=/^mixamorig(?:Hips|(?:Left|Right)(?:Arm|ForeArm|Hand|UpLeg|Leg|Foot))$/;
+    const actions=[this.current,this.outgoing].flatMap(action=>action?[{
+      clip:action.getClip().name,weight:action.getEffectiveWeight(),running:action.isRunning(),
+      enabled:action.enabled,paused:action.paused,loop:action.loop,clampWhenFinished:action.clampWhenFinished
+    }]:[]);
+    const bones=this.neutral.filter(({bone})=>joint.test(bone.name)).map(({bone,rotation,position,scale})=>({
+      name:bone.name,rotation:bone.quaternion.toArray(),position:bone.position.toArray(),
+      angle:bone.quaternion.angleTo(rotation),offset:bone.position.distanceTo(position),scaleDelta:bone.scale.distanceTo(scale)
+    }));
+    return {owner:this.owner,state:this.state,actions,bones};
+  }
+
   update(speed:number,jumping:boolean,celebrating:boolean,dt:number) {
+    this.claim('locomotion');
     const next=selectLocomotion(this.state,speed,jumping,celebrating&&this.actions.has('celebrating'));
     const action=this.actions.get(next)??this.actions.get('idle')!;
     if(this.current!==action) {
@@ -166,7 +221,8 @@ export class RigAnimation {
       this.outgoing=this.current;
       this.blendLeft=next==='jumping'?.085:.19;
       this.outgoing?.fadeOut(this.blendLeft);
-      action.reset().fadeIn(this.blendLeft).play();
+      action.reset().setEffectiveWeight(1).setEffectiveTimeScale(1).play();
+      if(this.outgoing) action.fadeIn(this.blendLeft);
       this.current=action;
     }
     this.state=next;

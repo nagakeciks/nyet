@@ -17,6 +17,7 @@ export class FootNoah {
   private readonly actions=new Map<string,T.AnimationAction>();
   private readonly shadow=contactShadow();
   private active?:T.AnimationAction;
+  private posed=false;
   clip=standing;
 
   static async load() {return new FootNoah(await new GLTFLoader().loadAsync(footModel));}
@@ -48,6 +49,7 @@ export class FootNoah {
   }
 
   place(p:Place,facing:number,speed:number,dt:number,happy=false) {
+    if(this.posed) {this.rendererRig.restore();this.posed=false;}
     this.root.position.set(p.x,p.y,p.z);
     this.visual.rotation.y=facing;
     this.shadow.position.y=.028-p.y;
@@ -66,6 +68,7 @@ export class FootNoah {
   ride(pose:RidePose,label:string) {
     if(this.active) {this.mixer.stopAllAction();this.active=undefined;}
     this.rendererRig.apply(pose);
+    this.posed=true;
     this.shadow.position.y=.035-this.root.position.y;
     this.clip=label;
   }

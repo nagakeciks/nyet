@@ -8,6 +8,7 @@ const title="Nyet's Little Adventure";
 const fixture=process.env.NYET_FIXTURE_DIR??'dist';
 const card=(page:Page)=>page.locator('[data-card="playground"]');
 interface Lab {
+  animation:{owner:string;bones:{angle:number}[]};
   playground:{phase:string;activity:Activity|null;angles:number[];time:number;slides:number[];poses:(RidePose|undefined)[]}|null;
   world:string;noah?:unknown;victory:boolean;position:{x:number;z:number};
 }
@@ -132,6 +133,10 @@ test('plays both slide turns, seesaw and swings offline and safely restores a cl
           await phase(page,'idle');
         }
       }
+      await expect.poll(async()=>{
+        const animation=(await qa(page)).animation;
+        return animation.owner==='locomotion'&&animation.bones.every(bone=>bone.angle<.012);
+      }).toBe(true);
       if(id!=='swing') await restart(page);
     }
     expect((await qa(page)).victory).toBe(false);

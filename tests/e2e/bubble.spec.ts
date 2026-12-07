@@ -3,7 +3,7 @@ import { equipment } from '../../src/playground-layout';
 import { testOrigin } from './pwa-origin';
 
 type Bubble={id:number;x:number;y:number;z:number};
-type Snapshot={position:{x:number;z:number};playground:{phase:string;activity:string;elapsed:number;
+type Snapshot={animation:{owner:string;bones:{angle:number}[]};position:{x:number;z:number};playground:{phase:string;activity:string;elapsed:number;
   bubbles:{active:number;popped:number;positions:Bubble[];rings:{x:number;y:number;z:number}[]}}};
 
 test('plays Bubble Play offline, pops with touch, and restores safe exploration',async({browser,browserName},info)=>{
@@ -66,6 +66,10 @@ test('plays Bubble Play offline, pops with touch, and restores safe exploration'
     await phase('idle');
     expect((await state()).bubbles.active).toBe(0);
     expect((await state()).bubbles.positions).toHaveLength(0);
+    await expect.poll(async()=>{
+      const animation=(await qa()).animation;
+      return animation.owner==='locomotion'&&animation.bones.every(bone=>bone.angle<.012);
+    }).toBe(true);
     await expect(page.locator('#joystick')).toBeVisible();
     await page.reload();
     await page.getByRole('button',{name:'Continue Adventure'}).tap();
